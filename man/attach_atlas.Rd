@@ -9,7 +9,7 @@ attach_atlas(
   version = "v8",
   anon = FALSE,
   views = TRUE,
-  bucket = "s3://oceanmetrics.io-public/marine-atlas",
+  bucket = paste0(atlas_bucket(), "/marine-atlas"),
   region = "us-east-1"
 )
 }

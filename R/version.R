@@ -89,14 +89,15 @@
 #' Path-style, because the bucket name contains dots and so breaks
 #' virtual-hosted-style TLS (see [attach_atlas()] for the same constraint).
 #'
-#' @param bucket S3 URI of the atlas root
-#' @param region S3 region
+#' @param bucket S3 URI of the atlas root; `NULL` (the default) = [atlas_bases()]`$atlas`, the one setting
+#' @param region S3 region (a foreign bucket only)
 #' @return an `https://` base URL with no trailing slash
 #' @export
 #' @concept version
-atlas_base_url <- function(bucket = "s3://oceanmetrics.io-public/marine-atlas",
-                           region = "us-east-1")
-  sub("^s3://", sprintf("https://s3.%s.amazonaws.com/", region), bucket)
+atlas_base_url <- function(bucket = NULL, region = "us-east-1") {
+  if (is.null(bucket)) return(atlas_bases()$atlas)
+  store_http(bucket, region)
+}
 
 #' The promoted (latest released) atlas version
 #'

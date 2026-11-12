@@ -34,7 +34,7 @@ URL_COMPUTED_LABELS <- c("api", "tile", "tiles", "tilecache", "titilecache",
 #' atlas_bases()$atlas
 atlas_bases <- function() {
   b <- list(
-    store          = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public",
+    store          = Sys.getenv("MSENS_STORE_BASE", "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public"),
     atlas          = NULL,
     file           = "https://file.marinesensitivity.org",
     storage        = "https://storage.marinesensitivity.org",

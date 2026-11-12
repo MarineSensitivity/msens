@@ -4,7 +4,7 @@
 \alias{s3_list_all}
 \title{List every object under a prefix}
 \usage{
-s3_list_all(bucket = "s3://oceanmetrics.io-public", prefix = "", aws = "aws")
+s3_list_all(bucket = atlas_bucket(), prefix = "", aws = "aws")
 }
 \arguments{
 \item{bucket}{S3 URI (e.g. \verb{s3://oceanmetrics.io-public})}

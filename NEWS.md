@@ -1,3 +1,14 @@
+# msens 0.69.0
+
+* One storage setting (R2 migration, step 2): `atlas_bases()$store` now reads `MSENS_STORE_BASE`, new
+  `atlas_bucket()` (`MSENS_STORE_BUCKET` / `options(msens.atlas_bucket)`) names the `s3://` bucket for the
+  S3-API callers, `store_http()` maps an `s3://` atlas path to its HTTPS URL on the store, and
+  `atlas_base_url()`, `attach_atlas()`, `atlas_views()`, `cog_store_index()`, `native_store_index()` and
+  `s3_list_all()` all derive from them (defaults unchanged: the S3 origin, until the cutover flips them).
+* `storage_list(prefix)`: a credential-free listing of the store through the storage host's JSON folder
+  listings (paged by `cursor`, recursive), with the `aws s3 ls` fallback while the store is the S3 origin;
+  the two store-index functions use it.
+
 # msens 0.68.3
 
 * Merges `main`'s 0.60.2 (the Atlas picker's v10 national-family classification and the `scope` of every

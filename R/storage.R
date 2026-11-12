@@ -29,7 +29,7 @@
 #' @return a data frame of `key` and `size` (bytes)
 #' @export
 #' @concept storage
-s3_list_all <- function(bucket = "s3://oceanmetrics.io-public", prefix = "", aws = "aws") {
+s3_list_all <- function(bucket = atlas_bucket(), prefix = "", aws = "aws") {
   uri <- sub("/+$", "", bucket)
   if (nzchar(prefix)) uri <- paste0(uri, "/", sub("^/+", "", prefix))
   out <- suppressWarnings(system2(aws, c("s3", "ls", "--recursive", shQuote(paste0(uri, "/"))),

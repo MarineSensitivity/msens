@@ -6,7 +6,7 @@
 \usage{
 native_store_index(
   ds_key = NULL,
-  bucket = "s3://oceanmetrics.io-public/marine-atlas",
+  bucket = paste0(atlas_bucket(), "/marine-atlas"),
   aws = "aws"
 )
 }

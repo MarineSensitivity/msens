@@ -100,23 +100,10 @@ native_url <- function(ds_key, hash, type = c("cog", "pmtiles"), base = atlas_ba
 #' @return character vector of `hash` values already present
 #' @export
 #' @concept cog_store
-native_store_index <- function(ds_key = NULL,
-                               bucket = "s3://oceanmetrics.io-public/marine-atlas",
-                               aws = "aws") {
-  pre <- if (is.null(ds_key)) sprintf("%s/native/", bucket) else sprintf("%s/native/%s/", bucket, ds_key)
-  out <- suppressWarnings(system2(aws, c("s3", "ls", "--recursive", shQuote(pre)),
-                                  stdout = TRUE, stderr = TRUE))
-  txt <- out[nzchar(trimws(out))]
-  if (!is.null(attr(out, "status")) && attr(out, "status") != 0) {
-    if (length(txt))
-      stop(sprintf("listing '%s' failed: %s", pre, paste(utils::tail(txt, 3), collapse = " ")),
-           call. = FALSE)
-    return(character())
-  }
-  keys <- sub("^.*\\s+", "", out[nzchar(out)])
+native_store_index <- function(ds_key = NULL, bucket = paste0(atlas_bucket(), "/marine-atlas"), aws = "aws") {
+  pre <- if (is.null(ds_key)) "native/" else sprintf("native/%s/", ds_key)
   # the release-scoped v8/v9 layout also lives under native/; only {ds_key}/{hash}.ext counts
-  keys <- keys[grepl("/[0-9a-f]{16}\\.(tif|pmtiles)$", keys)]
-  unique(sub("\\.[^.]*$", "", basename(keys)))
+  .store_hashes(pre, "/[0-9a-f]{16}\\.(tif|pmtiles)$", bucket, aws)
 }
 
 #' Rewrite original-surface rows to the content-addressed store

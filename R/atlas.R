@@ -27,7 +27,7 @@
 #' @concept atlas
 #' @export
 attach_atlas <- function(con = NULL, version = "v8", anon = FALSE, views = TRUE,
-                         bucket = "s3://oceanmetrics.io-public/marine-atlas",
+                         bucket = paste0(atlas_bucket(), "/marine-atlas"),
                          region = "us-east-1") {
   if (is.null(con)) con <- DBI::dbConnect(duckdb::duckdb())
   DBI::dbExecute(con, "INSTALL httpfs; LOAD httpfs;")
@@ -67,7 +67,7 @@ attach_atlas <- function(con = NULL, version = "v8", anon = FALSE, views = TRUE,
 atlas_views <- function(con, base = attr(con, "atlas_base"),
                         region = "us-east-1", anon = FALSE) {
   if (is.null(base)) stop("con not configured; call attach_atlas() first")
-  http     <- sub("^s3://", sprintf("https://s3.%s.amazonaws.com/", region), base)
+  http     <- store_http(base, region)
   val_tbls <- c("cell_metric", "zone_metric", "zone")     # apps/calc reference `value`
   tbls     <- c("cell", "taxon", "dataset", "model", "metric", "cell_metric",
                 "zone", "zone_cell", "zone_metric", "native_asset")
