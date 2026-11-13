@@ -118,7 +118,7 @@ test_that("a raster and a vector dataset Item each carry ONE native_asset: the r
     a  <- read_item(d, "v9", k)$assets
     na <- a[["native_asset"]]
     expect_equal(sum(names(a) == "native_asset"), 1L, info = k)
-    expect_equal(na$href, "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v9/tables/native_asset.parquet", info = k)
+    expect_equal(na$href, "https://storage.oceanmetrics.io/marine-atlas/v9/tables/native_asset.parquet", info = k)
     expect_equal(na$type, "application/vnd.apache.parquet", info = k)
     expect_equal(unlist(na$roles), c("metadata", "index"), info = k)
     expect_match(na$title, k, fixed = TRUE)         # tells the reader which ds_key to filter on
@@ -160,7 +160,7 @@ test_that("no asset points at a file-host pmtiles directory (REGRESSION: the dea
     expect_false(any(grepl("^https://file\\.marinesensitivity\\.org/pmtiles", h)), info = as.character(na))
     # the only directory href left is the data asset's dist_merged/ Parquet partition root
     expect_setequal(unique(h[grepl("/$", h)]), c(
-      "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v9/dist_merged/"))
+      "https://storage.oceanmetrics.io/marine-atlas/v9/dist_merged/"))
     DBI::dbDisconnect(con, shutdown = TRUE); unlink(d, recursive = TRUE)
   }
 })

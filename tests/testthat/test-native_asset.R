@@ -196,6 +196,7 @@ test_that("regression: a taxon whose own surface is an input model keeps `merged
 })
 
 test_that("native_store_index lists only {ds_key}/{hash}.ext objects, ignoring the release-scoped layout", {
+  withr::local_envvar(MSENS_STORE_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public")   # the aws listing path
   fake <- tempfile(); H <- "0123456789abcdef"
   writeLines(c("#!/bin/sh", "cat <<EOF",
     sprintf("2026-09-30 10:00:00  1 marine-atlas/native/am/%s.tif", H),

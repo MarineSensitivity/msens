@@ -21,7 +21,7 @@ test_that("store_http() maps the store bucket to the store base and leaves a for
   withr::local_options(msens.atlas_bases = NULL, msens.atlas_bucket = NULL)
   withr::local_envvar(MSENS_STORE_BASE = NA, MSENS_STORE_BUCKET = NA)
   expect_identical(store_http("s3://oceanmetrics.io-public/marine-atlas/v11"),
-                   "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v11")
+                   "https://storage.oceanmetrics.io/marine-atlas/v11")
   withr::local_envvar(MSENS_STORE_BASE = "https://storage.oceanmetrics.io")
   expect_identical(store_http("s3://oceanmetrics.io-public/marine-atlas/v11"), "https://storage.oceanmetrics.io/marine-atlas/v11")
   expect_identical(store_http("s3://elsewhere/x.parquet"), "https://s3.us-east-1.amazonaws.com/elsewhere/x.parquet")

@@ -2,7 +2,7 @@
 #
 # Every reader and URL builder of the package derives from [atlas_bases()]'s `store` (the HTTPS front
 # door) and from [atlas_bucket()] (the `s3://` URI the S3 API side still needs: `aws s3 ls`, httpfs
-# globs). The defaults name the S3 origin until the cutover flips them; `MSENS_STORE_BASE` /
+# globs). The default store is the storage host (flipped 0.70.0, 2026-11-13); `MSENS_STORE_BASE` /
 # `MSENS_STORE_BUCKET` (or the `msens.atlas_bases` / `msens.atlas_bucket` options) move a single
 # session. Listings no longer need credentials once the store is the storage host: the Worker answers a
 # folder URL with JSON ([storage_list()]), which S3 never did (anonymous ListBucket is denied).

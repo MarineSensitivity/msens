@@ -1,3 +1,12 @@
+# msens 0.70.0
+
+* The default store is the storage host (R2 migration, step 6, 2026-11-13): `atlas_bases()$store` is
+  `https://storage.oceanmetrics.io` (a Cloudflare Worker over R2) unless `MSENS_STORE_BASE` says otherwise, so
+  `atlas_base_url()`, `attach_atlas()`, `atlas_views()`, `stac_build()`'s hrefs, the store indexes and every
+  reader of the published atlas follow it. `atlas_bucket()` still names `s3://oceanmetrics.io-public` for the
+  S3-API callers until S3 is retired. Set `MSENS_STORE_BASE=https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public`
+  to read the S3 origin.
+
 # msens 0.69.0
 
 * One storage setting (R2 migration, step 2): `atlas_bases()$store` now reads `MSENS_STORE_BASE`, new

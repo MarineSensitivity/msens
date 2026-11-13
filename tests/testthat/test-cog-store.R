@@ -81,6 +81,7 @@ test_that("object keys are namespaced by grid, since cell_id needs one to mean a
 })
 
 test_that("an empty store is empty, not an error", {
+  withr::local_envvar(MSENS_STORE_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public")   # the aws listing path
   # `aws s3 ls` exits 1 with no output when the prefix does not exist yet -- the
   # normal state before the first publish. Treating that as a failure made the
   # first run warn and fall back, publishing everything as if nothing existed.

@@ -34,7 +34,7 @@ URL_COMPUTED_LABELS <- c("api", "tile", "tiles", "tilecache", "titilecache",
 #' atlas_bases()$atlas
 atlas_bases <- function() {
   b <- list(
-    store          = Sys.getenv("MSENS_STORE_BASE", "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public"),
+    store          = Sys.getenv("MSENS_STORE_BASE", "https://storage.oceanmetrics.io"),
     atlas          = NULL,
     file           = "https://file.marinesensitivity.org",
     storage        = "https://storage.marinesensitivity.org",
@@ -131,7 +131,10 @@ url_audit <- function(urls, bases = atlas_bases()) {
   is_bulk <- grepl(bulk_re, tolower(p$path)) |
     (!is.na(p$host) & p$host == file_host & grepl("^/(pmtiles|derived)/(.*/)?$", tolower(p$path)))
 
-  in_store <- !is.na(urls) & .url_under(urls, bases$store)
+  # the S3 origin stays `store` beside the current base until S3 is retired: v1-v6 pointers still name it, and the
+  # gate's question is VM-vs-object-store, not which store (R2 migration, 0.70.0)
+  s3_origin <- paste0("https://s3.us-east-1.amazonaws.com/", sub("^s3://", "", atlas_bucket()))
+  in_store <- !is.na(urls) & (.url_under(urls, bases$store) | .url_under(urls, s3_origin))
 
   class <- ifelse(is.na(urls), NA_character_,
            ifelse(in_store,    "store",

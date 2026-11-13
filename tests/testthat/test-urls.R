@@ -3,11 +3,11 @@
 
 cls <- function(u, ...) url_audit(u, ...)$class
 
-test_that("atlas_bases() defaults are byte-identical to the hosts the package used to hardcode", {
-  withr::local_options(msens.atlas_bases = NULL)
+test_that("atlas_bases() defaults: the store is the storage host (0.70.0), the rest the hosts the package used to hardcode", {
+  withr::local_options(msens.atlas_bases = NULL); withr::local_envvar(MSENS_STORE_BASE = NA)
   expect_identical(atlas_bases(), list(
-    store          = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public",
-    atlas          = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas",
+    store          = "https://storage.oceanmetrics.io",
+    atlas          = "https://storage.oceanmetrics.io/marine-atlas",
     file           = "https://file.marinesensitivity.org",
     storage        = "https://storage.marinesensitivity.org",
     titiler        = "https://titiler-v8.marinesensitivity.org",
@@ -19,20 +19,19 @@ test_that("atlas_bases() defaults are byte-identical to the hosts the package us
 })
 
 test_that("refactored defaults resolve to the strings they replaced (pure refactor)", {
-  withr::local_options(msens.atlas_bases = NULL)
+  withr::local_options(msens.atlas_bases = NULL); withr::local_envvar(MSENS_STORE_BASE = NA)
   cfg <- stac_cfg("v9")
   expect_identical(cfg$stac_base,    "https://file.marinesensitivity.org/stac")
   expect_identical(cfg$data_base,    "https://file.marinesensitivity.org/derived")
   expect_identical(cfg$file_base,    "https://file.marinesensitivity.org")
   expect_identical(cfg$titiler_base, "https://titiler.marinesensitivity.org/msens")
   expect_identical(cfg$pg_base,      "https://tile.marinesensitivity.org")
-  expect_identical(cfg$atlas_base,   "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas")
+  expect_identical(cfg$atlas_base,   "https://storage.oceanmetrics.io/marine-atlas")
   fm <- function(f, arg) formals(f)[[arg]]
   for (f in list(cell_tile_url, cog_tile_url, cog_point_value, cell_stats))
     expect_identical(eval(fm(f, "base")), "https://titiler-v8.marinesensitivity.org")
   expect_identical(eval(fm(build_storage_index, "site_url")), "https://storage.marinesensitivity.org")
-  expect_identical(eval(fm(build_storage_index, "obj_url")),
-                   "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public")
+  expect_identical(eval(fm(build_storage_index, "obj_url")), "https://storage.oceanmetrics.io")
   # the one tile-URL function with a default base, called without it
   expect_match(cell_tile_url(mdl_key = "ms_merge|WORMS:1"), "^https://titiler-v8[.]marinesensitivity[.]org/")
 })
@@ -120,8 +119,9 @@ test_that("an option override of `store` reclassifies a URL", {
   expect_equal(cls(u), "external")
   withr::local_options(msens.atlas_bases = list(store = "http://localhost:9000/b"))
   expect_equal(cls(u), "store")
-  # the default store host stops being the store
-  expect_equal(cls("https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/x.tif"), "external")
+  # the default store host stops being the store; the S3 origin stays `store` by rule until S3 is retired (0.70.0)
+  expect_false(cls("https://storage.oceanmetrics.io/marine-atlas/v9/x.tif") == "store")
+  expect_equal(cls("https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/x.tif"), "store")
   # an overridden `file` host is still the VM
   withr::local_options(msens.atlas_bases = list(file = "http://vm.local:8080"))
   expect_equal(cls("http://vm.local:8080/pmtiles/v9/a.pmtiles"), "vm_bulk")
