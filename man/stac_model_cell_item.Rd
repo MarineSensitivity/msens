@@ -11,7 +11,8 @@ stac_model_cell_item(
   mdl_key_ex = NA_character_,
   id_field = c("mdl_key", "mdl_seq"),
   cog_ex = NA_character_,
-  has_native_asset = FALSE
+  has_native_asset = FALSE,
+  check = TRUE
 )
 }
 \arguments{
@@ -36,6 +37,8 @@ links go through titiler's stock \verb{/cog}.}
 table of per-model COG / PMTiles files in the content-addressed store); a raster or vector dataset
 then gets one \code{native_asset} asset linking it. \code{FALSE} (default) emits no per-model file asset
 rather than a dead link. \code{\link[=stac_build]{stac_build()}} sets it from the release's tables.}
+
+\item{check}{passed to \code{\link[=stac_sdm_props]{stac_sdm_props()}}}
 }
 \value{
 STAC Item as a list

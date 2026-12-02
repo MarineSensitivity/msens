@@ -464,12 +464,19 @@ importFrom(sf,
   st_write,
   st_zm
 )
+importFrom(stacsdm4r,
+  sdm_extension,
+  sdm_props,
+  sdm_taxon,
+  sdm_validate
+)
 importFrom(stats,
   aggregate,
   ecdf,
   na.omit,
   pbinom,
-  quantile
+  quantile,
+  setNames
 )
 importFrom(stringr,
   str_detect,

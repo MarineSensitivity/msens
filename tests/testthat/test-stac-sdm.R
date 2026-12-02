@@ -1,0 +1,269 @@
+# The rules of the sdm STAC extension come from stacsdm4r: its identifier, the sdm: block
+# (stacsdm4r::sdm_props), the Taxon Object (stacsdm4r::sdm_taxon) and validation against the
+# bundled JSON Schema (stacsdm4r::sdm_validate), which stac_build() runs as a gate on every Item
+# and Collection before anything is written. msens keeps the layout of the published catalog.
+
+sdm_fx_ds   <- function(...) rbind(stac_golden_ds("ok", "suitability", "static", "A", year_pub = 2020), ...)
+sdm_fx_con  <- function(ds) stac_golden_con(
+  ds, data.frame(mdl_key = paste0(ds$ds_key, "|1"), ds_key = ds$ds_key, stringsAsFactors = FALSE))
+sdm_fx_json <- function(node) as.character(msens:::.stac_json(node))
+
+# ---- identifier ------------------------------------------------------------------------------
+
+test_that("msens writes the 1.0.0 identifier of the sdm extension, read from stacsdm4r", {
+  # PERMANENT: the published catalog stays on 1.0.0 until it is migrated on purpose
+  expect_equal(msens:::SDM_EXT_VERSION, "1.0.0")
+  expect_equal(msens:::.sdm_ext_url(), "https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json")
+  expect_equal(msens:::.sdm_ext_url(), stacsdm4r::sdm_extension("1.0.0"))
+  expect_false(identical(msens:::.sdm_ext_url(), stacsdm4r::sdm_extension()))   # not the current 1.1.0
+
+  cfg <- stac_cfg("v9"); ds <- stac_golden_ds("am", source_broad = "AquaMaps", citation = "x")
+  for (node in list(stac_dataset_collection(ds, cfg), stac_model_cell_item(ds, cfg),
+                    stac_model_cell_item(ds, cfg, id_field = "mdl_seq"),
+                    stac_season_cog_item(stac_golden_nc()[1:2, ], cfg))) {
+    ext <- unclass(node$stac_extensions)
+    expect_equal(ext[length(ext)], msens:::.sdm_ext_url())                       # listed last, once
+    expect_equal(sum(grepl("/stac-sdm/", ext, fixed = TRUE)), 1L)
+  }
+})
+
+# ---- the sdm: block --------------------------------------------------------------------------
+
+test_that("stac_sdm_props maps a dataset row to the exact block, in the published key order", {
+  expect_identical(
+    stac_sdm_props(stac_golden_ds("ms_merge", "suitability", "static", "MarineSensitivity")),
+    list(`sdm:response_type`     = "suitability",
+         `sdm:method`            = "derived_merge",
+         `sdm:source_authority`  = "MarineSensitivity",
+         `sdm:temporal_interval` = "static",
+         `sdm:value_unit`        = "percent",
+         `sdm:value_range`       = I(c(0, 100)),
+         `sdm:method_detail`     = "max / multiplicative merge across contributing datasets"))
+  expect_identical(
+    stac_sdm_props(stac_golden_ds("gm", "density", "monthly", "NOAA SEFSC",
+                                  env = c("2000-01-01", "2014-12-31"))),
+    list(`sdm:response_type`     = "density",
+         `sdm:method`            = "density_surface_model",
+         `sdm:source_authority`  = "NOAA SEFSC",
+         `sdm:temporal_interval` = "monthly",
+         `sdm:value_unit`        = "n_per_km2",
+         `sdm:climatological`    = TRUE,
+         `sdm:env_datetime`      = I(c("2000-01-01T00:00:00Z", "2014-12-31T00:00:00Z"))))
+  # every fallback: no response type, interval or authority
+  expect_identical(
+    stac_sdm_props(stac_golden_ds("zz", NA_character_, NA_character_, NA_character_)),
+    list(`sdm:response_type` = "mixed", `sdm:method` = "expert_range_polygon",
+         `sdm:source_authority` = "MarineSensitivity", `sdm:temporal_interval` = "static"))
+})
+
+test_that("each dataset.response_type maps to its sdm:response_type, unit and range", {
+  got <- lapply(c("suitability", "binary", "probability", "density", "biomass", "occurrence", "other"),
+                function(rt) stac_sdm_props(stac_golden_ds("x", rt)))
+  expect_equal(vapply(got, `[[`, "", "sdm:response_type"),
+               c("suitability", "range", "probability", "density", "biomass", "occurrence", "mixed"))
+  expect_equal(lapply(got, `[[`, "sdm:value_unit"),
+               list("percent", "unitless", "unitless", "n_per_km2", "kg_per_km2", NULL, NULL))
+  expect_equal(lapply(got, function(p) unclass(p[["sdm:value_range"]])),
+               list(c(0, 100), c(0, 1), c(0, 1), NULL, NULL, NULL, NULL))
+  # every one is in the closed vocabulary of the extension version msens writes
+  expect_true(all(vapply(got, `[[`, "", "sdm:response_type") %in%
+                    stacsdm4r::sdm_vocab("response_type", version = "1.0.0")))
+})
+
+test_that("an open-ended environmental window keeps a null on the open side, on one line", {
+  beg <- stac_sdm_props(stac_golden_ds("x", env = c("2005-01-01", NA)))[["sdm:env_datetime"]]
+  end <- stac_sdm_props(stac_golden_ds("x", env = c(NA, "2020-12-31")))[["sdm:env_datetime"]]
+  expect_identical(beg, I(c("2005-01-01T00:00:00Z", NA)))
+  expect_identical(end, I(c(NA, "2020-12-31T00:00:00Z")))
+  expect_null(stac_sdm_props(stac_golden_ds("x"))[["sdm:env_datetime"]])
+  expect_match(sdm_fx_json(list(`sdm:env_datetime` = beg)), '"sdm:env_datetime": ["2005-01-01T00:00:00Z", null]',
+               fixed = TRUE)
+})
+
+test_that("stac_sdm_props stops on a block the 1.0.0 schema rejects, unless check = FALSE", {
+  # `annual` is a temporal interval of 1.1.0, not of the 1.0.0 the catalog is written in
+  bad <- stac_golden_ds("x", "density", "annual", "B")
+  expect_error(stac_sdm_props(bad), "sdm:temporal_interval: must be one of: static, monthly, seasonal",
+               class = "sdm_invalid")
+  expect_error(stac_dataset_collection(bad, stac_cfg("v9")), class = "sdm_invalid")
+  expect_error(stac_model_cell_item(bad, stac_cfg("v9")), class = "sdm_invalid")
+  expect_error(stac_model_cell_item(bad, stac_cfg("v7"), id_field = "mdl_seq"), class = "sdm_invalid")
+  # unchecked: the block as mapped, same order
+  expect_identical(
+    stac_sdm_props(bad, check = FALSE),
+    list(`sdm:response_type` = "density", `sdm:method` = "expert_range_polygon",
+         `sdm:source_authority` = "B", `sdm:temporal_interval` = "annual", `sdm:value_unit` = "n_per_km2"))
+  # a valid row gives the same block either way
+  ok <- stac_golden_ds("am", "suitability", "seasonal", "AquaMaps", env = c("2000-01-01", NA))
+  expect_identical(stac_sdm_props(ok, check = FALSE), stac_sdm_props(ok))
+})
+
+# ---- taxon -----------------------------------------------------------------------------------
+
+test_that("a taxon is a Taxon Object of the extension, written in the key order given", {
+  nc  <- stac_golden_nc(); nc <- nc[nc$sp_code == "NOGA", ]; cfg <- stac_cfg("v11")
+  it  <- stac_season_cog_item(nc, cfg, taxon = stac_golden_taxon())
+  expect_identical(it$properties[["sdm:taxon"]], stac_golden_taxon())
+  # it sits after the datacube dimension, as published
+  expect_equal(utils::tail(names(it$properties), 2), c("cube:dimensions", "sdm:taxon"))
+  expect_null(stac_season_cog_item(nc, cfg)$properties[["sdm:taxon"]])
+
+  # the caller's order is kept; a whole-number id is an integer (`100000`, not `1e+05`); a NULL
+  # member is dropped instead of written as null
+  tx <- stac_season_cog_item(nc, cfg, taxon = list(
+    group = "bird", scientific_name = "Morus bassanus", common_name = NULL,
+    authorities = list(worms = 100000)))$properties[["sdm:taxon"]]
+  expect_equal(names(tx), c("group", "scientific_name", "authorities"))
+  expect_identical(tx$authorities$worms, 100000L)
+  expect_match(sdm_fx_json(tx), '"worms": 100000', fixed = TRUE)
+})
+
+test_that("REGRESSION: a taxon whose group is a logical is refused (the spec wants a string)", {
+  nc <- stac_golden_nc(); nc <- nc[nc$sp_code == "NOGA", ]; cfg <- stac_cfg("v11")
+  bad <- list(scientific_name = "Morus bassanus", group = TRUE)
+  expect_error(stac_season_cog_item(nc, cfg, taxon = bad), "sdm:taxon/group: must be string")
+  expect_error(stac_season_cog_item(nc, cfg, taxon = list(scientific_name = "Morus bassanus", rank = "sp")),
+               "invalid `taxon`")
+  expect_error(stac_season_cog_item(nc, cfg, taxon = "Morus bassanus"), "named list")
+  # unchecked, it is kept as given and the gate names it
+  it <- stac_season_cog_item(nc, cfg, taxon = bad, check = FALSE)
+  expect_identical(it$properties[["sdm:taxon"]], bad)
+  expect_equal(msens:::.stac_validate(list("noga.json" = msens:::.stac_json(it))),
+               data.frame(file = "noga.json", pointer = "/properties/sdm:taxon/group", message = "must be string"))
+})
+
+# ---- the validation gate ---------------------------------------------------------------------
+
+test_that("the gate passes a valid release and the golden tree, and skips nodes without sdm fields", {
+  gold <- stac_golden_dir()
+  docs <- lapply(stats::setNames(nm = stac_golden_files(gold)), function(f)
+    paste(readLines(file.path(gold, f), warn = FALSE), collapse = "\n"))
+  expect_equal(nrow(msens:::.stac_validate(docs)), 0L)
+  expect_silent(msens:::.stac_gate(docs))
+
+  # which documents the gate validates: every Item and every dataset Collection
+  uses <- vapply(docs, function(j) msens:::.stac_uses_sdm(jsonlite::fromJSON(j, simplifyVector = FALSE)), NA)
+  type <- vapply(docs, function(j) jsonlite::fromJSON(j, simplifyVector = FALSE)$type, "")
+  expect_true(all(uses[type == "Feature"]))
+  expect_false(any(uses[type == "Catalog"]))
+  not_sdm <- names(docs)[type == "Collection" & !uses]
+  expect_setequal(not_sdm, c(sprintf("%s/%s/collection.json", c("v11", "v9", "v7b", "v7"), c("v11", "v9", "v7b", "v7")),
+                             "direct/frac_version.json"))
+  # each validated document is checked against the 1.0.0 schema
+  v <- stacsdm4r::sdm_validate(file.path(gold, "v11", "v11", "am", "collection.json"), advice = FALSE)
+  expect_true(v$ok); expect_equal(v$schema, "sdm-1.0.0")
+})
+
+test_that("stac_build stops on an invalid document with file, JSON pointer and message, and writes nothing", {
+  con <- sdm_fx_con(sdm_fx_ds(stac_golden_ds("bad", "density", "annual", "B", year_pub = 2020)))
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  d   <- tempfile("stac_"); on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  e   <- expect_error(stac_build("v9", dir_out = d, con = con), class = "msens_stac_invalid")
+  expect_equal(e$errors, data.frame(
+    file    = c("v9/bad/collection.json", "v9/bad/msens-v9-bad-model_cell.json"),
+    pointer = c("/sdm:temporal_interval", "/properties/sdm:temporal_interval"),
+    message = "must be one of: static, monthly, seasonal"))
+  msg <- conditionMessage(e)
+  expect_match(msg, "2 of 6 STAC documents are not valid against the sdm extension 1.0.0", fixed = TRUE)
+  expect_match(msg, "v9/bad/msens-v9-bad-model_cell.json  /properties/sdm:temporal_interval  must be one of: static, monthly, seasonal",
+               fixed = TRUE)
+  expect_match(msg, "Nothing was written", fixed = TRUE)
+  # not even the valid dataset, the root or the version Collection
+  expect_false(dir.exists(d))
+  # the default is the strict gate
+  expect_equal(eval(formals(stac_build)$validate)[1], "error")
+  expect_error(stac_build("v9", dir_out = d, con = con, validate = "ignore"), "should be one of")
+})
+
+test_that("validate = 'warn' turns the gate into a warning and writes the catalog as built", {
+  con <- sdm_fx_con(sdm_fx_ds(stac_golden_ds("bad", "density", "annual", "B", year_pub = 2020)))
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  d   <- tempfile("stac_"); on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  w   <- expect_warning(out <- suppressMessages(stac_build("v9", dir_out = d, con = con, validate = "warn")),
+                        class = "msens_stac_invalid")
+  expect_equal(nrow(w$errors), 2L)
+  expect_match(conditionMessage(w), "v9/bad/collection.json  ", fixed = TRUE)
+  expect_match(conditionMessage(w), "The catalog is written anyway", fixed = TRUE)
+  expect_equal(out, file.path(d, "catalog.json"))
+  expect_setequal(list.files(d, recursive = TRUE), c(
+    "catalog.json", "v9/collection.json", "v9/ok/collection.json", "v9/ok/msens-v9-ok-model_cell.json",
+    "v9/bad/collection.json", "v9/bad/msens-v9-bad-model_cell.json"))
+  bad <- jsonlite::fromJSON(file.path(d, "v9", "bad", "collection.json"), simplifyVector = FALSE)
+  expect_equal(bad[["sdm:temporal_interval"]], "annual")
+  # a valid release raises nothing under either setting, and writes the same bytes
+  con2 <- sdm_fx_con(sdm_fx_ds()); on.exit(DBI::dbDisconnect(con2, shutdown = TRUE), add = TRUE)
+  d1 <- tempfile("stac_"); d2 <- tempfile("stac_"); on.exit(unlink(c(d1, d2), recursive = TRUE), add = TRUE)
+  expect_no_warning(suppressMessages(stac_build("v9", dir_out = d1, con = con2, validate = "warn")))
+  expect_no_error(suppressMessages(stac_build("v9", dir_out = d2, con = con2)))
+  for (f in list.files(d1, recursive = TRUE))
+    expect_identical(readLines(file.path(d1, f)), readLines(file.path(d2, f)), info = f)
+})
+
+test_that("the gate reaches the assets: a season outside the vocabulary names the asset", {
+  nc <- stac_golden_nc(); nc$season[nc$season == "fall"] <- "autumn"
+  f  <- tempfile(fileext = ".csv"); on.exit(unlink(f))
+  utils::write.csv(nc, f, row.names = FALSE)
+  con <- sdm_fx_con(sdm_fx_ds()); on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  d   <- tempfile("stac_"); on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  e   <- expect_error(stac_build("v9", dir_out = d, con = con, nc_csv = f), class = "msens_stac_invalid")
+  expect_equal(e$errors$file, sprintf("v9/nc_atl_birds_dens/msens-v9-nc_atl_birds_dens-%s.json", c("COEI", "NOGA")))
+  expect_equal(unique(e$errors$pointer), "/assets/autumn/sdm:season")
+  expect_equal(unique(e$errors$message), "must be one of: winter, spring, summer, fall")
+})
+
+test_that("the gate validates the JSON text as written, and a node that uses sdm: without declaring it", {
+  cfg  <- stac_cfg("v9"); ds <- stac_golden_ds("am", source_broad = "AquaMaps")
+  item <- stac_model_cell_item(ds, cfg)
+  ok   <- sdm_fx_json(item)
+  expect_equal(nrow(msens:::.stac_validate(list(a = ok))), 0L)
+  # an array left as a scalar is seen in the text; handed the R list, stacsdm4r validates its own
+  # serialisation, which boxes the key, and passes it
+  item$properties[["sdm:derived_from"]] <- "am"
+  e <- msens:::.stac_validate(list("a.json" = sdm_fx_json(item)))
+  expect_equal(e$pointer, "/properties/sdm:derived_from"); expect_equal(e$message, "must be array")
+  expect_true(stacsdm4r::sdm_validate(item, advice = FALSE)$ok)
+  # the identifier dropped from a node that still carries the block
+  coll <- stac_dataset_collection(ds, cfg)
+  coll$stac_extensions <- I(setdiff(unclass(coll$stac_extensions), msens:::.sdm_ext_url()))
+  e <- msens:::.stac_validate(list("c.json" = sdm_fx_json(coll)))
+  expect_equal(e$pointer, "/stac_extensions")
+  expect_match(e$message, "stac-sdm/v1.0.0/schema.json", fixed = TRUE)
+  # an unknown field in the closed sdm: namespace
+  coll <- stac_dataset_collection(ds, cfg); coll[["sdm:colormap"]] <- "spectral_r"
+  e <- msens:::.stac_validate(list("c.json" = sdm_fx_json(coll)))
+  expect_equal(e$pointer, "/sdm:colormap"); expect_match(e$message, "unknown field 'sdm:colormap'", fixed = TRUE)
+  # nodes with no sdm field and no identifier are not the gate's business
+  expect_equal(nrow(msens:::.stac_validate(list(
+    v = sdm_fx_json(stac_version_collection("am", cfg)), r = sdm_fx_json(stac_root_catalog(cfg))))), 0L)
+})
+
+# ---- serialisation ---------------------------------------------------------------------------
+
+test_that("msens' JSON and stacsdm4r::sdm_to_json() are the same document; only the layout differs", {
+  cfg <- stac_cfg("v11"); nc <- stac_golden_nc()
+  ds  <- stac_golden_ds("am", "suitability", "monthly", "AquaMaps", citation = "x", native_format = "raster",
+                        obs = c("2000-01-01", NA), env = c("2000-01-01", NA))
+  nodes <- list(
+    stac_root_catalog(cfg), stac_version_collection(c("am", "gm"), cfg), stac_dataset_collection(ds, cfg, "i.json"),
+    stac_model_cell_item(ds, cfg, time_periods = c("2019-01", "2019-02"), has_native_asset = TRUE),
+    stac_model_cell_item(ds, cfg, id_field = "mdl_seq", cog_ex = "https://x.org/a.tif", has_native_asset = TRUE),
+    stac_season_cog_item(nc[nc$sp_code == "COEI", ], cfg, taxon = stac_golden_taxon()))
+  for (node in nodes) {
+    mine   <- sdm_fx_json(node)
+    theirs <- stacsdm4r::sdm_to_json(node)
+    # every array msens marks with I() is one stacsdm4r also writes as an array, and the reverse
+    expect_identical(jsonlite::fromJSON(theirs, simplifyVector = FALSE),
+                     jsonlite::fromJSON(mine, simplifyVector = FALSE), info = node$id)
+  }
+  # the layout is why the published bytes stay with jsonlite: one line here, one element per line there
+  expect_match(sdm_fx_json(nodes[[4]]), '"bbox": [-180, -18, 180, 75]', fixed = TRUE)
+  expect_no_match(stacsdm4r::sdm_to_json(nodes[[4]]), '"bbox": [-180, -18, 180, 75]', fixed = TRUE)
+})
+
+test_that(".stac_write writes exactly what jsonlite::write_json wrote before", {
+  node <- stac_model_cell_item(stac_golden_ds("am", source_broad = "AquaMaps"), stac_cfg("v9"))
+  f <- tempfile(fileext = ".json"); g <- tempfile(fileext = ".json"); on.exit(unlink(c(f, g)))
+  expect_equal(msens:::.stac_write(node, f), f)
+  jsonlite::write_json(node, g, auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null")
+  expect_identical(readBin(f, "raw", file.size(f)), readBin(g, "raw", file.size(g)))
+})

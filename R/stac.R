@@ -3,8 +3,18 @@
 # the catalog describes the cloud-native artifacts msens already writes (GeoParquet,
 # COGs) plus the live DuckDB-SQL TiTiler endpoint, with the prediction interval
 # (month/season) made explicit via the datacube extension + sdm:* phenology fields.
+#
+# the rules of the sdm extension itself (its identifier, the names and vocabularies of the sdm:
+# block, the Taxon Object, validation against the JSON Schema) come from the stacsdm4r package.
+# what stays here is what is specific to the Marine Sensitivity Toolkit: the release layout, the
+# dataset -> field mappings, the links between nodes, and the exact JSON layout of the published
+# catalog (key order, arrays on one line), which tests/testthat/stac_golden pins byte for byte.
 
-SDM_EXT_URL    <- "https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json"
+# version of the sdm extension msens writes. the catalog stays on 1.0.0 until it is migrated on
+# purpose; the identifier is read from the specification bundled with stacsdm4r
+SDM_EXT_VERSION <- "1.0.0"
+.sdm_ext_url <- function() stacsdm4r::sdm_extension(SDM_EXT_VERSION)
+
 DATACUBE_EXT   <- "https://stac-extensions.github.io/datacube/v2.2.0/schema.json"
 TABLE_EXT      <- "https://stac-extensions.github.io/table/v1.2.0/schema.json"
 RASTER_EXT     <- "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
@@ -112,55 +122,111 @@ sdm_sql_b64 <- function(sql) {
   paste0(format(as.Date(d), "%Y-%m-%d"), "T00:00:00Z")
 }
 
-# write one node to disk as pretty JSON (arrays preserved at length 1 via I())
-.stac_write <- function(obj, path) {
+# one node as the pretty JSON text msens publishes (arrays preserved at length 1 via I()).
+# stacsdm4r::sdm_to_json() writes the same document but lays every array out one element per
+# line, so the published bytes stay with jsonlite; test-stac-sdm.R asserts both parse alike.
+.stac_json <- function(obj) jsonlite::toJSON(
+  obj, auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null")
+
+# write JSON text as jsonlite::write_json() does
+.stac_write_json <- function(json, path) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  jsonlite::write_json(
-    obj, path, auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null")
+  writeLines(json, path, useBytes = TRUE)
   invisible(path)
+}
+
+# write one node to disk
+.stac_write <- function(obj, path) .stac_write_json(.stac_json(obj), path)
+
+# ---- the sdm: block, through stacsdm4r ----------------------------------------------------
+
+# key order of the sdm: block on a dataset Collection and its model-surface Item, as published
+# since v7. stacsdm4r::sdm_props() returns the order of the specification's field table instead.
+SDM_BLOCK_ORDER <- paste0("sdm:", c(
+  "response_type", "method", "source_authority", "temporal_interval", "value_unit", "value_range",
+  "climatological", "method_detail", "env_datetime"))
+
+# the sdm: block from plain arguments (those of stacsdm4r::sdm_props(), NULL = absent).
+# sdm_props() names the fields and checks them against the bundled JSON Schema of
+# SDM_EXT_VERSION; the result is then put back into the layout msens publishes: the keys of
+# `order` first, and the two-element arrays as atomic vectors, which jsonlite prints on one line.
+# with check = FALSE a block the schema rejects is kept as given, so that stac_build() can report
+# it together with its file instead of stopping at the first dataset.
+.sdm_block <- function(args, order = SDM_BLOCK_ORDER, check = TRUE) {
+  args <- args[!vapply(args, is.null, logical(1))]
+  p <- tryCatch(
+    do.call(stacsdm4r::sdm_props, c(args, list(version = SDM_EXT_VERSION))),
+    sdm_invalid = function(e) if (check) stop(e) else stats::setNames(args, paste0("sdm:", names(args))))
+  if (!is.null(p[["sdm:value_range"]]))
+    p[["sdm:value_range"]]  <- I(as.numeric(unlist(p[["sdm:value_range"]])))
+  if (!is.null(p[["sdm:env_datetime"]]))
+    p[["sdm:env_datetime"]] <- I(vapply(
+      p[["sdm:env_datetime"]], function(d) d %or% NA_character_, character(1), USE.NAMES = FALSE))
+  p[c(intersect(order, names(p)), setdiff(names(p), order))]
+}
+
+# a Taxon Object through stacsdm4r::sdm_taxon() (schema check; whole-number authority ids as
+# integers; NULL members dropped), in the key order the caller gave
+.sdm_taxon <- function(taxon, check = TRUE) {
+  if (is.null(taxon)) return(NULL)
+  stopifnot("`taxon` must be a named list" = is.list(taxon), !is.null(names(taxon)))
+  t <- tryCatch(
+    do.call(stacsdm4r::sdm_taxon, taxon),
+    error = function(e) if (check) stop("invalid `taxon`: ", conditionMessage(e), call. = FALSE) else NULL)
+  if (is.null(t)) taxon else t[intersect(names(taxon), names(t))]
 }
 
 # ---- node builders ----------------------------------------------------------
 
 #' Build the SDM properties block shared by Collections and Items
 #'
+#' Maps one row of the `dataset` table to the fields of the `sdm` STAC extension. The block is
+#' assembled and checked by [stacsdm4r::sdm_props()] against the JSON Schema of the extension
+#' version msens writes (1.0.0), then returned in the key order the catalog has always used.
+#'
 #' @param ds one-row data.frame from the `dataset` table
+#' @param check `TRUE` (default) stops when the block is not valid against the extension's schema
+#'   (e.g. a `temporal_res` outside `static` / `monthly` / `seasonal`). `FALSE` returns the block
+#'   as mapped; [stac_build()] uses it so that its validation gate reports every invalid document
+#'   with its file.
 #' @return named list of core + optional sdm: fields
+#' @importFrom stacsdm4r sdm_extension sdm_props sdm_taxon sdm_validate
+#' @importFrom stats setNames
 #' @export
 #' @concept stac
-stac_sdm_props <- function(ds) {
-  rt <- .sdm_response_type(ds$response_type)
-  v  <- .sdm_value(rt)
-  ti <- ds$temporal_res %or% "static"
-  p  <- list(
-    `sdm:response_type`     = rt,
-    `sdm:method`            = .sdm_method(ds$ds_key, ds$source_broad),
-    `sdm:source_authority`  = ds$source_broad %or% "MarineSensitivity",
-    `sdm:temporal_interval` = ti)
-  if (!is.null(v$unit))            p[["sdm:value_unit"]]  <- v$unit
-  if (!is.null(v$range))           p[["sdm:value_range"]] <- I(v$range)
-  if (ti %in% c("monthly", "seasonal")) p[["sdm:climatological"]] <- TRUE
-  if (identical(ds$ds_key, "ms_merge")) p[["sdm:method_detail"]] <-
-    "max / multiplicative merge across contributing datasets"
-  env_beg <- .iso(ds$date_env_beg); env_end <- .iso(ds$date_env_end)
-  if (!is.null(env_beg) || !is.null(env_end))
-    p[["sdm:env_datetime"]] <- I(c(env_beg %or% NA, env_end %or% NA))
-  p
+stac_sdm_props <- function(ds, check = TRUE) {
+  rt  <- .sdm_response_type(ds$response_type)
+  v   <- .sdm_value(rt)
+  ti  <- ds$temporal_res %or% "static"
+  env <- c(.iso(ds$date_env_beg) %or% NA, .iso(ds$date_env_end) %or% NA)
+  .sdm_block(check = check, args = list(
+    response_type     = rt,
+    method            = .sdm_method(ds$ds_key, ds$source_broad),
+    source_authority  = ds$source_broad %or% "MarineSensitivity",
+    temporal_interval = ti,
+    value_unit        = v$unit,
+    value_range       = v$range,
+    climatological    = if (ti %in% c("monthly", "seasonal")) TRUE,
+    method_detail     = if (identical(ds$ds_key, "ms_merge"))
+      "max / multiplicative merge across contributing datasets",
+    env_datetime      = if (!all(is.na(env))) env))
 }
 
 #' Dataset Collection node
 #'
 #' @param ds one-row data.frame from the `dataset` table
 #' @param cfg config from [stac_cfg()]
+#' @param item_files file names of the Collection's Items, linked as `./<file>`
+#' @param check passed to [stac_sdm_props()]
 #' @return STAC Collection as a list
 #' @export
 #' @concept stac
-stac_dataset_collection <- function(ds, cfg, item_files = character()) {
+stac_dataset_collection <- function(ds, cfg, item_files = character(), check = TRUE) {
   obs_beg <- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (is.null(obs_beg)) obs_beg <- paste0(ds$year_pub %or% 2025, "-01-01T00:00:00Z")
   has_cite <- !is.null(ds$citation) && !is.na(ds$citation)
-  exts <- if (has_cite) c(VERSION_EXT, SCI_EXT, ITEM_ASSETS_EXT, SDM_EXT_URL)
-          else          c(VERSION_EXT, ITEM_ASSETS_EXT, SDM_EXT_URL)
+  exts <- if (has_cite) c(VERSION_EXT, SCI_EXT, ITEM_ASSETS_EXT, .sdm_ext_url())
+          else          c(VERSION_EXT, ITEM_ASSETS_EXT, .sdm_ext_url())
   node <- c(list(
     type           = "Collection",
     stac_version   = "1.0.0",
@@ -174,7 +240,7 @@ stac_dataset_collection <- function(ds, cfg, item_files = character()) {
       temporal = list(interval = list(I(c(obs_beg, obs_end %or% NA))))),
     version        = cfg$version,
     deprecated     = FALSE),
-    stac_sdm_props(ds),
+    stac_sdm_props(ds, check = check),
     list(
       item_assets = list(data = list(
         type  = "application/vnd.apache.parquet",
@@ -214,17 +280,19 @@ stac_dataset_collection <- function(ds, cfg, item_files = character()) {
 #'   rather than a dead link. [stac_build()] sets it from the release's tables.
 #' @param cog_ex for a legacy release, the `cog_url` of a representative model (example links);
 #'   `NA` omits the links rather than inventing one.
+#' @param check passed to [stac_sdm_props()]
 #' @return STAC Item as a list
 #' @export
 #' @concept stac
 stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_character_,
                                  id_field = c("mdl_key", "mdl_seq"), cog_ex = NA_character_,
-                                 has_native_asset = FALSE) {
+                                 has_native_asset = FALSE, check = TRUE) {
   id_field <- match.arg(id_field)
   if (id_field == "mdl_seq")
-    return(.stac_model_cell_item_legacy(ds, cfg, cog_ex = cog_ex, has_native_asset = has_native_asset))
+    return(.stac_model_cell_item_legacy(ds, cfg, cog_ex = cog_ex, has_native_asset = has_native_asset,
+                                        check = check))
   id     <- paste0("msens-", cfg$version, "-", ds$ds_key, "-model_cell")
-  props  <- stac_sdm_props(ds)
+  props  <- stac_sdm_props(ds, check = check)
   obs_beg<- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (!is.null(obs_beg) && !is.null(obs_end)) {
     props$datetime <- NULL; props$start_datetime <- obs_beg; props$end_datetime <- obs_end
@@ -236,7 +304,7 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
     "Per-taxon model surfaces stored as model_cell rows; served statically as ",
     "GeoParquet and dynamically via the DuckDB-SQL TiTiler endpoint.")
 
-  exts <- c(TABLE_EXT, WML_EXT, ALT_EXT, SDM_EXT_URL)
+  exts <- c(TABLE_EXT, WML_EXT, ALT_EXT, .sdm_ext_url())
 
   # multi-interval -> datacube dimension (months or seasons)
   is_monthly  <- identical(ds$temporal_res, "monthly")
@@ -341,9 +409,10 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
 # backfill_versions.qmd publishes, and `model_asset.parquet` maps each `mdl_seq` to the COG the
 # apps draw. The live v7 Item named a Parquet path and an SQL tile factory that no longer reflect
 # how a legacy release is served; a catalog that points at what is not there is worse than none.
-.stac_model_cell_item_legacy <- function(ds, cfg, cog_ex = NA_character_, has_native_asset = FALSE) {
+.stac_model_cell_item_legacy <- function(ds, cfg, cog_ex = NA_character_, has_native_asset = FALSE,
+                                         check = TRUE) {
   id     <- paste0("msens-", cfg$version, "-", ds$ds_key, "-model_cell")
-  props  <- stac_sdm_props(ds)
+  props  <- stac_sdm_props(ds, check = check)
   obs_beg<- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (!is.null(obs_beg) && !is.null(obs_end)) {
     props$datetime <- NULL; props$start_datetime <- obs_beg; props$end_datetime <- obs_end
@@ -376,7 +445,7 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
   list(
     type            = "Feature",
     stac_version    = "1.0.0",
-    stac_extensions = I(c(TABLE_EXT, WML_EXT, SDM_EXT_URL)),
+    stac_extensions = I(c(TABLE_EXT, WML_EXT, .sdm_ext_url())),
     id              = id,
     collection      = paste0("msens-", cfg$version, "-", ds$ds_key),
     bbox            = I(cfg$bbox),
@@ -412,30 +481,41 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
 #'
 #' @param d_sp rows of `nc_models.csv` for one (ds_key, sp_code)
 #' @param cfg config from [stac_cfg()]
-#' @param taxon optional list(scientific_name=, common_name=, group=, authorities=)
+#' @param taxon optional list(scientific_name=, common_name=, group=, authorities=): the Taxon
+#'   Object of the extension, built and checked by [stacsdm4r::sdm_taxon()] (so `group` must be a
+#'   string, not a logical) and written in the key order given
+#' @param check `TRUE` (default) stops when the `sdm:` block or the taxon is not valid against
+#'   the extension's schema; `FALSE` keeps them as given (see [stac_sdm_props()])
 #' @return STAC Item as a list
 #' @export
 #' @concept stac
-stac_season_cog_item <- function(d_sp, cfg, taxon = NULL) {
+stac_season_cog_item <- function(d_sp, cfg, taxon = NULL, check = TRUE) {
   ds_key  <- d_sp$ds_key[1]; sp_code <- d_sp$sp_code[1]
   seasons <- unique(d_sp$season)
   id      <- paste0("msens-", cfg$version, "-", ds_key, "-", sp_code)
-  props   <- list(
-    datetime               = NULL,
-    start_datetime         = "1980-01-01T00:00:00Z",
-    end_datetime           = "2017-12-31T23:59:59Z",
-    title                  = paste0("NCCOS seasonal density: ", sp_code, ", ", cfg$version),
-    description            = "Long-term seasonal relative density; one COG asset per season.",
-    `sdm:response_type`    = "density",
-    `sdm:value_unit`       = "n_per_km2",
-    `sdm:method`           = "density_surface_model",
-    `sdm:source_authority` = "NOAA NCCOS",
-    `sdm:temporal_interval`= "seasonal",
-    `sdm:climatological`   = TRUE,
-    `cube:dimensions`      = list(season = list(
+  # this Item has always carried the block in the order of the specification's field table
+  # (stacsdm4r's own), with the taxon after the datacube dimension
+  sdm     <- .sdm_block(check = check, order = character(), args = list(
+    response_type     = "density",
+    value_unit        = "n_per_km2",
+    method            = "density_surface_model",
+    source_authority  = "NOAA NCCOS",
+    temporal_interval = "seasonal",
+    climatological    = TRUE,
+    taxon             = .sdm_taxon(taxon, check = check)))
+  is_taxon <- names(sdm) == "sdm:taxon"
+  props    <- c(
+    list(
+      datetime        = NULL,
+      start_datetime  = "1980-01-01T00:00:00Z",
+      end_datetime    = "2017-12-31T23:59:59Z",
+      title           = paste0("NCCOS seasonal density: ", sp_code, ", ", cfg$version),
+      description     = "Long-term seasonal relative density; one COG asset per season."),
+    sdm[!is_taxon],
+    list(`cube:dimensions` = list(season = list(
       type = "season", values = I(seasons),
-      description = "Climatological season of the prediction")))
-  if (!is.null(taxon)) props[["sdm:taxon"]] <- taxon
+      description = "Climatological season of the prediction"))),
+    sdm[is_taxon])
 
   # one asset per season, using the n_per_km2 band row for the href; bands from all vars
   assets <- list()
@@ -457,7 +537,7 @@ stac_season_cog_item <- function(d_sp, cfg, taxon = NULL) {
   list(
     type            = "Feature",
     stac_version    = "1.0.0",
-    stac_extensions = I(c(RASTER_EXT, DATACUBE_EXT, SDM_EXT_URL)),
+    stac_extensions = I(c(RASTER_EXT, DATACUBE_EXT, .sdm_ext_url())),
     id              = id,
     collection      = paste0("msens-", cfg$version, "-", ds_key),
     bbox            = I(c(-82, 24, -65, 45)),
@@ -653,13 +733,24 @@ stac_catalog_alias_write <- function(alias, path) {
 #'   vector dataset Item links it (see [stac_model_cell_item()]). `NULL` (default) checks the connection
 #'   for a `native_asset` table. A legacy release's local database has none even when the pointer table is
 #'   published (v7, v7b since 2026-10-02): pass `TRUE` there and its Items link it beside `model_asset.parquet`.
+#' @param validate the validation gate. Every Item and Collection that uses the `sdm` extension is
+#'   validated, as the JSON text about to be written, with [stacsdm4r::sdm_validate()] against the
+#'   schema of the extension version msens writes (1.0.0, bundled with `stacsdm4r`: no network).
+#'   `"error"` (default) stops with one line per problem (file, JSON pointer, message) and writes
+#'   NOTHING; `"warn"` gives the same summary as a warning and writes the catalog anyway. The root
+#'   Catalog and the version Collection carry no `sdm:` field and do not declare the extension, so
+#'   there is nothing to validate in them.
+#'   The condition raised has the class `msens_stac_invalid` and carries the problems as a data
+#'   frame in `$errors` (`file`, `pointer`, `message`).
 #' @return invisibly, the path to the root `catalog.json`
 #' @importFrom DBI dbGetQuery dbListTables
 #' @importFrom glue glue
 #' @export
 #' @concept stac
 stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
-                       nc_csv = NULL, con = NULL, model_asset = NULL, has_native_asset = NULL) {
+                       nc_csv = NULL, con = NULL, model_asset = NULL, has_native_asset = NULL,
+                       validate = c("error", "warn")) {
+  validate <- match.arg(validate)
   if (is.null(cfg))     cfg     <- stac_cfg(version)
   if (is.null(dir_out)) dir_out <- file.path(tempdir(), paste0("stac_", version))
   close_con <- FALSE
@@ -675,10 +766,15 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
     nc_keys <- unique(d_nc$ds_key)
   }
 
+  # every node is built and serialised first, validated as a whole, and only then written: a
+  # catalog that fails the gate leaves nothing behind in `dir_out`. the builders run with
+  # check = FALSE so that an invalid sdm: block reaches the gate, which names its file.
+  docs <- list()                                      # path relative to dir_out -> JSON text
+  add  <- function(node, ...) docs[[file.path(...)]] <<- .stac_json(node)
+
   # root + version collection (children = all dataset keys)
-  .stac_write(stac_root_catalog(cfg), file.path(dir_out, "catalog.json"))
-  .stac_write(stac_version_collection(c(datasets$ds_key, nc_keys), cfg),
-              file.path(dir_out, version, "collection.json"))
+  add(stac_root_catalog(cfg), "catalog.json")
+  add(stac_version_collection(c(datasets$ds_key, nc_keys), cfg), version, "collection.json")
 
   # per DuckDB dataset: build item, then collection (with item link), then item
   # the model id is INTROSPECTED, never assumed: `mdl_key` from v8, `mdl_seq` before it. Selecting
@@ -691,7 +787,7 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
   if (is.null(has_native_asset)) has_native_asset <- "native_asset" %in% DBI::dbListTables(con)
   for (i in seq_len(nrow(datasets))) {
     ds     <- datasets[i, ]
-    dir_ds <- file.path(dir_out, version, ds$ds_key)
+    dir_ds <- file.path(version, ds$ds_key)
     tps    <- if (has_tp) DBI::dbGetQuery(con, glue::glue(
       "SELECT DISTINCT time_period FROM model WHERE ds_key = '{ds$ds_key}'"))$time_period else NULL
     if (id_field == "mdl_key") {
@@ -699,25 +795,24 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
         "SELECT mdl_key FROM model WHERE ds_key = '{ds$ds_key}' LIMIT 1"))$mdl_key
       item  <- stac_model_cell_item(ds, cfg, time_periods = tps,
                                     mdl_key_ex = if (length(mk_ex)) mk_ex[1] else NA_character_,
-                                    has_native_asset = has_native_asset)
+                                    has_native_asset = has_native_asset, check = FALSE)
     } else {
       cog_ex <- if (is.data.frame(model_asset) && all(c("ds_key", "cog_url") %in% names(model_asset)))
         utils::head(model_asset$cog_url[model_asset$ds_key == ds$ds_key &
                                           !is.na(model_asset$cog_url)], 1) else character()
       item  <- stac_model_cell_item(ds, cfg, time_periods = tps, id_field = "mdl_seq",
                                     cog_ex = if (length(cog_ex)) cog_ex else NA_character_,
-                                    has_native_asset = has_native_asset)
+                                    has_native_asset = has_native_asset, check = FALSE)
     }
     item_f <- paste0(item$id, ".json")
-    .stac_write(stac_dataset_collection(ds, cfg, item_files = item_f),
-                file.path(dir_ds, "collection.json"))
-    .stac_write(item, file.path(dir_ds, item_f))
+    add(stac_dataset_collection(ds, cfg, item_files = item_f, check = FALSE), dir_ds, "collection.json")
+    add(item, dir_ds, item_f)
   }
 
   # NCCOS seasonal: per dataset, build per-species items + a stub Collection
   for (k in nc_keys) {
     d_k     <- d_nc[d_nc$ds_key == k, ]
-    dir_ds  <- file.path(dir_out, version, k)
+    dir_ds  <- file.path(version, k)
     ds_stub <- data.frame(
       ds_key = k, response_type = "density", temporal_res = "seasonal",
       source_broad = "NOAA NCCOS",
@@ -727,13 +822,67 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
       date_env_beg = NA, date_env_end = NA, citation = NA, name_short = k,
       stringsAsFactors = FALSE)
     items   <- lapply(unique(d_k$sp_code), function(sp)
-      stac_season_cog_item(d_k[d_k$sp_code == sp, ], cfg))
+      stac_season_cog_item(d_k[d_k$sp_code == sp, ], cfg, check = FALSE))
     item_fs <- vapply(items, function(it) paste0(it$id, ".json"), character(1))
-    .stac_write(stac_dataset_collection(ds_stub, cfg, item_files = item_fs),
-                file.path(dir_ds, "collection.json"))
-    for (it in items) .stac_write(it, file.path(dir_ds, paste0(it$id, ".json")))
+    add(stac_dataset_collection(ds_stub, cfg, item_files = item_fs, check = FALSE), dir_ds, "collection.json")
+    for (it in items) add(it, dir_ds, paste0(it$id, ".json"))
   }
+
+  # the gate: stop (nothing written) or warn (written anyway)
+  .stac_gate(docs, validate)
+  for (f in names(docs)) .stac_write_json(docs[[f]], file.path(dir_out, f))
 
   message(glue::glue("STAC catalog written: {file.path(dir_out, 'catalog.json')}"))
   invisible(file.path(dir_out, "catalog.json"))
+}
+
+# ---- validation gate, through stacsdm4r ----------------------------------------------------
+
+# does a parsed node use the sdm extension: it lists the identifier, or carries an sdm: key
+# anywhere. the root Catalog and the version Collection do neither; stacsdm4r::sdm_validate()
+# has no "not an sdm document" verdict and would report them for lacking the identifier.
+.stac_uses_sdm <- function(doc) {
+  any(grepl("/stac-sdm/", unlist(doc$stac_extensions), fixed = TRUE)) ||
+    any(grepl("(^|\\.)sdm:", names(unlist(doc))))
+}
+
+# problems of JSON documents against the sdm extension msens writes, as a data frame (file,
+# pointer, message; no rows when every document is valid). `docs` is a named list or vector of
+# JSON texts, named by file. each text is validated exactly as it will be written: handed the R
+# list, sdm_validate() checks the form stacsdm4r::sdm_to_json() would write, which boxes the
+# array keys itself and so cannot see an `sdm:` array that msens left as a scalar. the text goes
+# through a temporary file because sdm_validate() probes a string as a path first (and warns on
+# one as long as a document).
+.stac_validate <- function(docs) {
+  tmp <- tempfile(fileext = ".json"); on.exit(unlink(tmp), add = TRUE)
+  out <- lapply(names(docs), function(f) {
+    doc <- jsonlite::fromJSON(docs[[f]], simplifyVector = FALSE)
+    if (!isTRUE(doc$type %in% c("Feature", "Collection")) || !.stac_uses_sdm(doc)) return(NULL)
+    writeLines(docs[[f]], tmp, useBytes = TRUE)
+    e <- stacsdm4r::sdm_validate(tmp, schema = paste0("sdm-", SDM_EXT_VERSION), advice = FALSE)$errors
+    if (nrow(e)) data.frame(file = f, pointer = e$pointer, message = e$message, stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, out)
+  if (is.null(out)) data.frame(file = character(), pointer = character(), message = character(),
+                               stringsAsFactors = FALSE) else out
+}
+
+# stop or warn with a readable summary of what .stac_validate() found; returns the problems,
+# invisibly
+.stac_gate <- function(docs, validate = c("error", "warn")) {
+  validate <- match.arg(validate)
+  errors   <- .stac_validate(docs)
+  if (!nrow(errors)) return(invisible(errors))
+  ptr  <- ifelse(nzchar(errors$pointer), errors$pointer, "(document)")
+  rows <- paste0("  ", format(errors$file), "  ", format(ptr), "  ", errors$message)
+  msg  <- paste0(
+    length(unique(errors$file)), " of ", length(docs), " STAC documents are not valid against the sdm ",
+    "extension ", SDM_EXT_VERSION, " (file, JSON pointer, message):\n", paste(rows, collapse = "\n"), "\n",
+    if (validate == "error") "Nothing was written. Fix the source, or pass validate = \"warn\" to write the catalog anyway."
+    else                     "The catalog is written anyway (validate = \"warn\").")
+  cnd <- structure(
+    class = c("msens_stac_invalid", if (validate == "error") "error" else "warning", "condition"),
+    list(message = msg, call = NULL, errors = errors))
+  if (validate == "error") stop(cnd) else warning(cnd)
+  invisible(errors)
 }

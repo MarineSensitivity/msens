@@ -1,3 +1,28 @@
+# msens 0.69.0
+
+* The STAC builder takes the rules of the `sdm` extension from the new `stacsdm4r` package (a new
+  `Imports`, installed from `oceanmetrics/stacsdm4r`) instead of carrying its own copy: the extension
+  identifier (`stacsdm4r::sdm_extension("1.0.0")`), the `sdm:` block (`stacsdm4r::sdm_props()`), the
+  Taxon Object (`stacsdm4r::sdm_taxon()`) and validation (`stacsdm4r::sdm_validate()`, against the JSON
+  Schema bundled with that package: no network). The catalog `stac_build()` writes is unchanged, byte for
+  byte, and stays on version 1.0.0 of the extension: `tests/testthat/stac_golden` pins 57 files written by
+  0.68.5 (key order, array layout, number formatting).
+* `stac_build()` gains a validation gate, `validate = c("error", "warn")`. Every Item and Collection that
+  uses the `sdm` extension is validated as the JSON text about to be written. `"error"` (the default) stops
+  with one line per problem (file, JSON pointer, message) and writes nothing, so a failed build no longer
+  leaves part of a catalog in `dir_out`; `"warn"` reports the same lines as a warning and writes the catalog
+  anyway. The condition has the class `msens_stac_invalid` and carries the problems as a data frame in
+  `$errors`. What the 1.0.0 schema refuses and the builder used to write silently: a `dataset.temporal_res`
+  other than `static`, `monthly` or `seasonal` (`annual` is new in 1.1.0), and a season in `nc_models.csv`
+  other than `winter`, `spring`, `summer` or `fall`.
+* `stac_sdm_props()`, `stac_dataset_collection()`, `stac_model_cell_item()` and `stac_season_cog_item()`
+  gain `check = TRUE`: called directly, they stop on an `sdm:` block the schema refuses (`check = FALSE`
+  returns it as mapped).
+* `stac_season_cog_item(taxon = )` is checked as a Taxon Object: a `group` that is not a string (a logical,
+  for one) is refused, a whole-number authority id is written as an integer (`100000`, where a double was
+  written `1e+05`), and a `NULL` member is dropped instead of written as `null`. `stac_build()` passes no
+  taxon, so its output is not affected.
+
 # msens 0.68.5
 
 * Documentation only: the sponsoring agency is the Marine Minerals Administration (MMA), formerly the

@@ -11,7 +11,8 @@ stac_build(
   nc_csv = NULL,
   con = NULL,
   model_asset = NULL,
-  has_native_asset = NULL
+  has_native_asset = NULL,
+  validate = c("error", "warn")
 )
 }
 \arguments{
@@ -33,6 +34,16 @@ example tile links. \code{NULL} builds the catalog without those links. Ignored 
 vector dataset Item links it (see \code{\link[=stac_model_cell_item]{stac_model_cell_item()}}). \code{NULL} (default) checks the connection
 for a \code{native_asset} table. A legacy release's local database has none even when the pointer table is
 published (v7, v7b since 2026-10-02): pass \code{TRUE} there and its Items link it beside \code{model_asset.parquet}.}
+
+\item{validate}{the validation gate. Every Item and Collection that uses the \code{sdm} extension is
+validated, as the JSON text about to be written, with \code{\link[stacsdm4r:sdm_validate]{stacsdm4r::sdm_validate()}} against the
+schema of the extension version msens writes (1.0.0, bundled with \code{stacsdm4r}: no network).
+\code{"error"} (default) stops with one line per problem (file, JSON pointer, message) and writes
+NOTHING; \code{"warn"} gives the same summary as a warning and writes the catalog anyway. The root
+Catalog and the version Collection carry no \verb{sdm:} field and do not declare the extension, so
+there is nothing to validate in them.
+The condition raised has the class \code{msens_stac_invalid} and carries the problems as a data
+frame in \verb{$errors} (\code{file}, \code{pointer}, \code{message}).}
 }
 \value{
 invisibly, the path to the root \code{catalog.json}

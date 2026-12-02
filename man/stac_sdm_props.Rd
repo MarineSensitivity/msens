@@ -4,15 +4,22 @@
 \alias{stac_sdm_props}
 \title{Build the SDM properties block shared by Collections and Items}
 \usage{
-stac_sdm_props(ds)
+stac_sdm_props(ds, check = TRUE)
 }
 \arguments{
 \item{ds}{one-row data.frame from the \code{dataset} table}
+
+\item{check}{\code{TRUE} (default) stops when the block is not valid against the extension's schema
+(e.g. a \code{temporal_res} outside \code{static} / \code{monthly} / \code{seasonal}). \code{FALSE} returns the block
+as mapped; \code{\link[=stac_build]{stac_build()}} uses it so that its validation gate reports every invalid document
+with its file.}
 }
 \value{
 named list of core + optional sdm: fields
 }
 \description{
-Build the SDM properties block shared by Collections and Items
+Maps one row of the \code{dataset} table to the fields of the \code{sdm} STAC extension. The block is
+assembled and checked by \code{\link[stacsdm4r:sdm_props]{stacsdm4r::sdm_props()}} against the JSON Schema of the extension
+version msens writes (1.0.0), then returned in the key order the catalog has always used.
 }
 \concept{stac}
