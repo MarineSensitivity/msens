@@ -123,8 +123,11 @@ sdm_sql_b64 <- function(sql) {
 }
 
 # one node as the pretty JSON text msens publishes (arrays preserved at length 1 via I()).
-# stacsdm4r::sdm_to_json() writes the same document but lays every array out one element per
-# line, so the published bytes stay with jsonlite; test-stac-sdm.R asserts both parse alike.
+# stacsdm4r::sdm_to_json(arrays = "inline") writes the same bytes for every node whose numbers
+# have at most four decimals (test-stac-sdm.R asserts it), which is every node of a release: the
+# study-area bbox is whole degrees. it writes numbers in full, though, where jsonlite's default
+# rounds to four decimals, and stac_golden pins that rounding for a fractional bbox, so the
+# published bytes stay with jsonlite until that difference is accepted on purpose.
 .stac_json <- function(obj) jsonlite::toJSON(
   obj, auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null")
 
@@ -147,21 +150,12 @@ SDM_BLOCK_ORDER <- paste0("sdm:", c(
   "climatological", "method_detail", "env_datetime"))
 
 # the sdm: block from plain arguments (those of stacsdm4r::sdm_props(), NULL = absent).
-# sdm_props() names the fields and checks them against the bundled JSON Schema of
-# SDM_EXT_VERSION; the result is then put back into the layout msens publishes: the keys of
-# `order` first, and the two-element arrays as atomic vectors, which jsonlite prints on one line.
-# with check = FALSE a block the schema rejects is kept as given, so that stac_build() can report
-# it together with its file instead of stopping at the first dataset.
+# sdm_props() names the fields and, with check = TRUE, checks them against the bundled JSON Schema
+# of SDM_EXT_VERSION; msens only puts the keys of `order` first. stac_build() passes
+# check = FALSE so that its gate reports an invalid block together with its file instead of
+# stopping at the first dataset.
 .sdm_block <- function(args, order = SDM_BLOCK_ORDER, check = TRUE) {
-  args <- args[!vapply(args, is.null, logical(1))]
-  p <- tryCatch(
-    do.call(stacsdm4r::sdm_props, c(args, list(version = SDM_EXT_VERSION))),
-    sdm_invalid = function(e) if (check) stop(e) else stats::setNames(args, paste0("sdm:", names(args))))
-  if (!is.null(p[["sdm:value_range"]]))
-    p[["sdm:value_range"]]  <- I(as.numeric(unlist(p[["sdm:value_range"]])))
-  if (!is.null(p[["sdm:env_datetime"]]))
-    p[["sdm:env_datetime"]] <- I(vapply(
-      p[["sdm:env_datetime"]], function(d) d %or% NA_character_, character(1), USE.NAMES = FALSE))
+  p <- do.call(stacsdm4r::sdm_props, c(args, list(version = SDM_EXT_VERSION, check = check)))
   p[c(intersect(order, names(p)), setdiff(names(p), order))]
 }
 
@@ -170,10 +164,8 @@ SDM_BLOCK_ORDER <- paste0("sdm:", c(
 .sdm_taxon <- function(taxon, check = TRUE) {
   if (is.null(taxon)) return(NULL)
   stopifnot("`taxon` must be a named list" = is.list(taxon), !is.null(names(taxon)))
-  t <- tryCatch(
-    do.call(stacsdm4r::sdm_taxon, taxon),
-    error = function(e) if (check) stop("invalid `taxon`: ", conditionMessage(e), call. = FALSE) else NULL)
-  if (is.null(t)) taxon else t[intersect(names(taxon), names(t))]
+  t <- do.call(stacsdm4r::sdm_taxon, c(taxon, list(version = SDM_EXT_VERSION, check = check)))
+  t[intersect(names(taxon), names(t))]
 }
 
 # ---- node builders ----------------------------------------------------------
@@ -191,7 +183,6 @@ SDM_BLOCK_ORDER <- paste0("sdm:", c(
 #'   with its file.
 #' @return named list of core + optional sdm: fields
 #' @importFrom stacsdm4r sdm_extension sdm_props sdm_taxon sdm_validate
-#' @importFrom stats setNames
 #' @export
 #' @concept stac
 stac_sdm_props <- function(ds, check = TRUE) {
@@ -738,8 +729,8 @@ stac_catalog_alias_write <- function(alias, path) {
 #'   schema of the extension version msens writes (1.0.0, bundled with `stacsdm4r`: no network).
 #'   `"error"` (default) stops with one line per problem (file, JSON pointer, message) and writes
 #'   NOTHING; `"warn"` gives the same summary as a warning and writes the catalog anyway. The root
-#'   Catalog and the version Collection carry no `sdm:` field and do not declare the extension, so
-#'   there is nothing to validate in them.
+#'   Catalog and the version Collection carry no `sdm:` field and do not declare the extension:
+#'   `sdm_validate()` reports them as not applicable and the gate leaves them alone.
 #'   The condition raised has the class `msens_stac_invalid` and carries the problems as a data
 #'   frame in `$errors` (`file`, `pointer`, `message`).
 #' @return invisibly, the path to the root `catalog.json`
@@ -838,29 +829,20 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
 
 # ---- validation gate, through stacsdm4r ----------------------------------------------------
 
-# does a parsed node use the sdm extension: it lists the identifier, or carries an sdm: key
-# anywhere. the root Catalog and the version Collection do neither; stacsdm4r::sdm_validate()
-# has no "not an sdm document" verdict and would report them for lacking the identifier.
-.stac_uses_sdm <- function(doc) {
-  any(grepl("/stac-sdm/", unlist(doc$stac_extensions), fixed = TRUE)) ||
-    any(grepl("(^|\\.)sdm:", names(unlist(doc))))
-}
-
 # problems of JSON documents against the sdm extension msens writes, as a data frame (file,
 # pointer, message; no rows when every document is valid). `docs` is a named list or vector of
-# JSON texts, named by file. each text is validated exactly as it will be written: handed the R
-# list, sdm_validate() checks the form stacsdm4r::sdm_to_json() would write, which boxes the
-# array keys itself and so cannot see an `sdm:` array that msens left as a scalar. the text goes
-# through a temporary file because sdm_validate() probes a string as a path first (and warns on
-# one as long as a document).
+# JSON texts, named by file; sdm_validate() checks each text as it is written. a document that
+# is not an SDM document (the root Catalog, the version Collection) comes back `applicable =
+# FALSE` with `ok = NA` and is skipped. one that uses the extension but was validated against
+# another version than SDM_EXT_VERSION, or names none, is held to the version msens writes.
 .stac_validate <- function(docs) {
-  tmp <- tempfile(fileext = ".json"); on.exit(unlink(tmp), add = TRUE)
+  key <- paste0("sdm-", SDM_EXT_VERSION)
   out <- lapply(names(docs), function(f) {
-    doc <- jsonlite::fromJSON(docs[[f]], simplifyVector = FALSE)
-    if (!isTRUE(doc$type %in% c("Feature", "Collection")) || !.stac_uses_sdm(doc)) return(NULL)
-    writeLines(docs[[f]], tmp, useBytes = TRUE)
-    e <- stacsdm4r::sdm_validate(tmp, schema = paste0("sdm-", SDM_EXT_VERSION), advice = FALSE)$errors
-    if (nrow(e)) data.frame(file = f, pointer = e$pointer, message = e$message, stringsAsFactors = FALSE)
+    v <- stacsdm4r::sdm_validate(docs[[f]], advice = FALSE)
+    if (!isTRUE(v$applicable)) return(NULL)
+    if (!identical(v$schema, key)) v <- stacsdm4r::sdm_validate(docs[[f]], schema = key, advice = FALSE)
+    if (isFALSE(v$ok)) data.frame(
+      file = f, pointer = v$errors$pointer, message = v$errors$message, stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, out)
   if (is.null(out)) data.frame(file = character(), pointer = character(), message = character(),

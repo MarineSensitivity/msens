@@ -40,8 +40,8 @@ validated, as the JSON text about to be written, with \code{\link[stacsdm4r:sdm_
 schema of the extension version msens writes (1.0.0, bundled with \code{stacsdm4r}: no network).
 \code{"error"} (default) stops with one line per problem (file, JSON pointer, message) and writes
 NOTHING; \code{"warn"} gives the same summary as a warning and writes the catalog anyway. The root
-Catalog and the version Collection carry no \verb{sdm:} field and do not declare the extension, so
-there is nothing to validate in them.
+Catalog and the version Collection carry no \verb{sdm:} field and do not declare the extension:
+\code{sdm_validate()} reports them as not applicable and the gate leaves them alone.
 The condition raised has the class \code{msens_stac_invalid} and carries the problems as a data
 frame in \verb{$errors} (\code{file}, \code{pointer}, \code{message}).}
 }

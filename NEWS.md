@@ -15,6 +15,11 @@
   `$errors`. What the 1.0.0 schema refuses and the builder used to write silently: a `dataset.temporal_res`
   other than `static`, `monthly` or `seasonal` (`annual` is new in 1.1.0), and a season in `nc_models.csv`
   other than `winter`, `spring`, `summer` or `fall`.
+* The gate follows the `sdm_validate()` contract of `stacsdm4r` 0.1.0 (`6ca8480`): the JSON text is
+  validated as written, and a document that is not an SDM document (the root Catalog, the version
+  Collection) is reported `applicable = FALSE` and left alone rather than counted as invalid. A document
+  that uses the extension but names another version of it, or none, is still refused: msens writes 1.0.0.
+  The block and the taxon are built with `sdm_props(check = )` and `sdm_taxon(version = "1.0.0", check = )`.
 * `stac_sdm_props()`, `stac_dataset_collection()`, `stac_model_cell_item()` and `stac_season_cog_item()`
   gain `check = TRUE`: called directly, they stop on an `sdm:` block the schema refuses (`check = FALSE`
   returns it as mapped).

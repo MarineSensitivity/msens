@@ -475,8 +475,7 @@ importFrom(stats,
   ecdf,
   na.omit,
   pbinom,
-  quantile,
-  setNames
+  quantile
 )
 importFrom(stringr,
   str_detect,

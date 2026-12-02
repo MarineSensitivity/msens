@@ -121,9 +121,11 @@ test_that("a taxon is a Taxon Object of the extension, written in the key order 
 test_that("REGRESSION: a taxon whose group is a logical is refused (the spec wants a string)", {
   nc <- stac_golden_nc(); nc <- nc[nc$sp_code == "NOGA", ]; cfg <- stac_cfg("v11")
   bad <- list(scientific_name = "Morus bassanus", group = TRUE)
-  expect_error(stac_season_cog_item(nc, cfg, taxon = bad), "sdm:taxon/group: must be string")
+  # checked against the 1.0.0 schema, the version msens writes
+  expect_error(stac_season_cog_item(nc, cfg, taxon = bad), "SDM extension 1\\.0\\.0.*sdm:taxon/group: must be string",
+               class = "sdm_invalid")
   expect_error(stac_season_cog_item(nc, cfg, taxon = list(scientific_name = "Morus bassanus", rank = "sp")),
-               "invalid `taxon`")
+               "unused argument")
   expect_error(stac_season_cog_item(nc, cfg, taxon = "Morus bassanus"), "named list")
   # unchecked, it is kept as given and the gate names it
   it <- stac_season_cog_item(nc, cfg, taxon = bad, check = FALSE)
@@ -141,17 +143,28 @@ test_that("the gate passes a valid release and the golden tree, and skips nodes 
   expect_equal(nrow(msens:::.stac_validate(docs)), 0L)
   expect_silent(msens:::.stac_gate(docs))
 
-  # which documents the gate validates: every Item and every dataset Collection
-  uses <- vapply(docs, function(j) msens:::.stac_uses_sdm(jsonlite::fromJSON(j, simplifyVector = FALSE)), NA)
+  # which documents the gate validates: every Item and every dataset Collection, each against the
+  # 1.0.0 schema. the rest are not SDM documents: sdm_validate() says `applicable = FALSE`, `ok = NA`
+  res  <- lapply(docs, stacsdm4r::sdm_validate, advice = FALSE)
+  uses <- vapply(res, function(v) v$applicable, NA)
   type <- vapply(docs, function(j) jsonlite::fromJSON(j, simplifyVector = FALSE)$type, "")
   expect_true(all(uses[type == "Feature"]))
   expect_false(any(uses[type == "Catalog"]))
   not_sdm <- names(docs)[type == "Collection" & !uses]
   expect_setequal(not_sdm, c(sprintf("%s/%s/collection.json", c("v11", "v9", "v7b", "v7"), c("v11", "v9", "v7b", "v7")),
                              "direct/frac_version.json"))
-  # each validated document is checked against the 1.0.0 schema
-  v <- stacsdm4r::sdm_validate(file.path(gold, "v11", "v11", "am", "collection.json"), advice = FALSE)
-  expect_true(v$ok); expect_equal(v$schema, "sdm-1.0.0")
+  expect_true(all(vapply(res[uses], function(v) isTRUE(v$ok) && identical(v$schema, "sdm-1.0.0"), NA)))
+  expect_true(all(vapply(res[!uses], function(v) is.na(v$ok) && !nrow(v$errors), NA)))
+})
+
+test_that("REGRESSION: a version Collection that does not declare the extension is not a gate failure", {
+  # sdm_validate() once reported it invalid for lacking the identifier (the live v11/collection.json)
+  cfg <- stac_cfg("v11")
+  v   <- stacsdm4r::sdm_validate(sdm_fx_json(stac_version_collection(c("am", "gm"), cfg)), advice = FALSE)
+  expect_false(v$applicable); expect_identical(v$ok, NA); expect_equal(v$level, "not_applicable")
+  expect_equal(nrow(msens:::.stac_validate(list(
+    "v11/collection.json" = msens:::.stac_json(stac_version_collection(c("am", "gm"), cfg)),
+    "catalog.json"        = msens:::.stac_json(stac_root_catalog(cfg))))), 0L)
 })
 
 test_that("stac_build stops on an invalid document with file, JSON pointer and message, and writes nothing", {
@@ -222,42 +235,52 @@ test_that("the gate validates the JSON text as written, and a node that uses sdm
   e <- msens:::.stac_validate(list("a.json" = sdm_fx_json(item)))
   expect_equal(e$pointer, "/properties/sdm:derived_from"); expect_equal(e$message, "must be array")
   expect_true(stacsdm4r::sdm_validate(item, advice = FALSE)$ok)
-  # the identifier dropped from a node that still carries the block
+  # the identifier dropped from a node that still carries the block, or replaced by another
+  # version's: both are held to the 1.0.0 msens writes
   coll <- stac_dataset_collection(ds, cfg)
-  coll$stac_extensions <- I(setdiff(unclass(coll$stac_extensions), msens:::.sdm_ext_url()))
-  e <- msens:::.stac_validate(list("c.json" = sdm_fx_json(coll)))
-  expect_equal(e$pointer, "/stac_extensions")
-  expect_match(e$message, "stac-sdm/v1.0.0/schema.json", fixed = TRUE)
+  ext  <- unclass(coll$stac_extensions)
+  for (other in list(setdiff(ext, msens:::.sdm_ext_url()),
+                     c(setdiff(ext, msens:::.sdm_ext_url()), stacsdm4r::sdm_extension("1.1.0")))) {
+    coll$stac_extensions <- I(other)
+    e <- msens:::.stac_validate(list("c.json" = sdm_fx_json(coll)))
+    expect_equal(e$pointer, "/stac_extensions")
+    expect_equal(e$message, "must contain the identifier https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json")
+  }
   # an unknown field in the closed sdm: namespace
   coll <- stac_dataset_collection(ds, cfg); coll[["sdm:colormap"]] <- "spectral_r"
   e <- msens:::.stac_validate(list("c.json" = sdm_fx_json(coll)))
   expect_equal(e$pointer, "/sdm:colormap"); expect_match(e$message, "unknown field 'sdm:colormap'", fixed = TRUE)
-  # nodes with no sdm field and no identifier are not the gate's business
-  expect_equal(nrow(msens:::.stac_validate(list(
-    v = sdm_fx_json(stac_version_collection("am", cfg)), r = sdm_fx_json(stac_root_catalog(cfg))))), 0L)
 })
 
 # ---- serialisation ---------------------------------------------------------------------------
 
-test_that("msens' JSON and stacsdm4r::sdm_to_json() are the same document; only the layout differs", {
+test_that("msens' JSON is stacsdm4r::sdm_to_json(arrays = 'inline') byte for byte, but for number rounding", {
   cfg <- stac_cfg("v11"); nc <- stac_golden_nc()
   ds  <- stac_golden_ds("am", "suitability", "monthly", "AquaMaps", citation = "x", native_format = "raster",
                         obs = c("2000-01-01", NA), env = c("2000-01-01", NA))
-  nodes <- list(
+  nodes <- function(cfg) list(
     stac_root_catalog(cfg), stac_version_collection(c("am", "gm"), cfg), stac_dataset_collection(ds, cfg, "i.json"),
     stac_model_cell_item(ds, cfg, time_periods = c("2019-01", "2019-02"), has_native_asset = TRUE),
     stac_model_cell_item(ds, cfg, id_field = "mdl_seq", cog_ex = "https://x.org/a.tif", has_native_asset = TRUE),
     stac_season_cog_item(nc[nc$sp_code == "COEI", ], cfg, taxon = stac_golden_taxon()))
-  for (node in nodes) {
-    mine   <- sdm_fx_json(node)
-    theirs <- stacsdm4r::sdm_to_json(node)
-    # every array msens marks with I() is one stacsdm4r also writes as an array, and the reverse
-    expect_identical(jsonlite::fromJSON(theirs, simplifyVector = FALSE),
-                     jsonlite::fromJSON(mine, simplifyVector = FALSE), info = node$id)
+  # every node of a release (whole-degree bbox): the same bytes, so every array msens marks with
+  # I() is one stacsdm4r writes as an array, and the reverse
+  for (node in nodes(cfg))
+    expect_identical(stacsdm4r::sdm_to_json(node, arrays = "inline"), sdm_fx_json(node), info = node$id)
+  # ...and every golden file is what sdm_to_json() writes from its parsed document
+  gold <- stac_golden_dir()
+  for (f in stac_golden_files(gold)) {
+    txt <- paste(readLines(file.path(gold, f), warn = FALSE), collapse = "\n")
+    expect_identical(stacsdm4r::sdm_to_json(jsonlite::fromJSON(txt, simplifyVector = FALSE), arrays = "inline"),
+                     txt, info = f)
   }
-  # the layout is why the published bytes stay with jsonlite: one line here, one element per line there
-  expect_match(sdm_fx_json(nodes[[4]]), '"bbox": [-180, -18, 180, 75]', fixed = TRUE)
-  expect_no_match(stacsdm4r::sdm_to_json(nodes[[4]]), '"bbox": [-180, -18, 180, 75]', fixed = TRUE)
+  # the one difference, and why the published bytes stay with jsonlite: msens rounds numbers to
+  # four decimals (jsonlite's default, pinned by stac_golden/direct/frac_*.json), stacsdm4r
+  # writes them in full
+  cfg$bbox <- c(-179.123456789, -18.5, 179.98765, 75.25)
+  node <- nodes(cfg)[[2]]
+  expect_match(sdm_fx_json(node), "[-179.1235, -18.5, 179.9877, 75.25]", fixed = TRUE)
+  expect_match(stacsdm4r::sdm_to_json(node, arrays = "inline"), "[-179.123456789, -18.5, 179.98765, 75.25]", fixed = TRUE)
 })
 
 test_that(".stac_write writes exactly what jsonlite::write_json wrote before", {
