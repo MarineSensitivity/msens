@@ -1,0 +1,52 @@
+{
+  "type": "Collection",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/version/v1.2.0/schema.json"],
+  "id": "msens-v7b",
+  "title": "MarineSensitivity SDMs, v7b",
+  "description": "Species distribution / sensitivity model products for MarineSensitivity v7b, one child Collection per source dataset.",
+  "license": "CC-BY-4.0",
+  "version": "v7b",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [-180, -18, 180, 75]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        ["2019-01-01T00:00:00Z", null]
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v7b/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./ms_merge/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./am_0.05/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./rng_iucn/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./bl/collection.json"
+    }
+  ]
+}
