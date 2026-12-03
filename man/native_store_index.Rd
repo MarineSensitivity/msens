@@ -6,16 +6,16 @@
 \usage{
 native_store_index(
   ds_key = NULL,
-  bucket = paste0(atlas_bucket(), "/marine-atlas"),
-  aws = "aws"
+  root = "marine-atlas",
+  base = atlas_bases()$store
 )
 }
 \arguments{
 \item{ds_key}{restrict to one dataset's prefix, or \code{NULL} for the whole store}
 
-\item{bucket}{S3 URI of the atlas root}
+\item{root}{key prefix of the atlas root in the store}
 
-\item{aws}{path to the \code{aws} CLI}
+\item{base}{the store's HTTPS base (\code{\link[=atlas_bases]{atlas_bases()}}\verb{$store})}
 }
 \value{
 character vector of \code{hash} values already present

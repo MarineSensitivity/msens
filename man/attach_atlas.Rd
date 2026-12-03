@@ -2,15 +2,17 @@
 % Please edit documentation in R/atlas.R
 \name{attach_atlas}
 \alias{attach_atlas}
-\title{Configure a DuckDB connection to read the marine-atlas release from S3}
+\title{Configure a DuckDB connection to read the marine-atlas release}
 \usage{
 attach_atlas(
   con = NULL,
   version = "v8",
   anon = FALSE,
   views = TRUE,
-  bucket = paste0(atlas_bucket(), "/marine-atlas"),
-  region = "us-east-1"
+  bucket = NULL,
+  region = "auto",
+  base = atlas_bases()$atlas,
+  endpoint = Sys.getenv("MSENS_S3_ENDPOINT", "")
 )
 }
 \arguments{
@@ -18,24 +20,36 @@ attach_atlas(
 
 \item{version}{atlas version (e.g. \code{"v8"})}
 
-\item{anon}{if \code{TRUE}, skip credentials (single-file public reads only; globs
-need LIST and will 403 unless the bucket policy allows anonymous ListBucket)}
+\item{anon}{if \code{TRUE}, the \code{model_cell} view is not created (as before 0.73.0, when it needed
+credentials: a caller that asked for none never had it, and skips the folder listing now)}
 
 \item{views}{if \code{TRUE} (default), also create named views over the released
 tables (via \code{\link[=atlas_views]{atlas_views()}}) so the calc/score helpers compose directly —
 e.g. \code{scores_for_pra(attach_atlas(), pra_key)} just works}
 
-\item{bucket}{S3 base of the atlas}
+\item{bucket}{\code{NULL} (default): read everything through the storage host. An \verb{s3://} URI of the
+atlas root opts \code{model_cell} into the S3-compatible API}
 
-\item{region}{S3 region}
+\item{region}{region of the S3-compatible API (\code{"auto"} on R2)}
+
+\item{base}{HTTPS base of the atlas root (\code{\link[=atlas_bases]{atlas_bases()}}\verb{$atlas})}
+
+\item{endpoint}{host of the S3-compatible API, without scheme (opt-in path only)}
 }
 \value{
-the (configured) DuckDB connection, with the atlas base URL in
-\code{attr(con, "atlas_base")} and (unless \code{views = FALSE}) the atlas table views
+the (configured) DuckDB connection, with the release's HTTPS base in
+\code{attr(con, "atlas_base")}, the \verb{s3://} base in \code{attr(con, "atlas_s3")} when opted in, and (unless
+\code{views = FALSE}) the atlas table views
 }
 \description{
-Loads \code{httpfs} (+ \code{aws} for credentialed listing), sets path-style addressing +
-region, and (unless \code{anon}) creates a credential-chain S3 secret. Returns the
-connection with the atlas base URL stored in \code{attr(con, "atlas_base")}.
+Loads \code{httpfs} and (unless \code{views = FALSE}) creates the named views over the released tables,
+read through the storage host. No credentials are needed or used.
+}
+\details{
+\strong{Opt-in, the S3-compatible API.} With \code{bucket} (the \verb{s3://} URI of the atlas root, e.g.
+\code{paste0(atlas_bucket(), "/marine-atlas")}) and \code{endpoint} (R2:
+\verb{<account>.r2.cloudflarestorage.com}; \code{MSENS_S3_ENDPOINT}), \code{model_cell} is read by a glob through
+that API instead of the host's file list: path-style addressing, the given \code{region}, and a
+credential-chain secret. The single-file tables are read over HTTPS either way.
 }
 \concept{atlas}

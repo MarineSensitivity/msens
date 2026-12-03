@@ -19,7 +19,7 @@ URL_COMPUTED_LABELS <- c("api", "tile", "tiles", "tilecache", "titilecache",
 #' Base URLs of every host the project serves from
 #'
 #' The single place the hosts are named. The defaults are
-#' `store` (the S3 object store, path-style: the dotted bucket breaks vhost TLS),
+#' `store` (the object store's HTTPS front door, the storage host over R2),
 #' `atlas` (`<store>/marine-atlas`), `file`, `storage`, `titiler`,
 #' `titiler_legacy`, `stac`, `stac_api`, `app` and `preview`.
 #'
@@ -99,9 +99,13 @@ atlas_bases <- function() {
 #'
 #' `NA` input gives class `NA`.
 #'
+#' The column `retired` flags a URL under the origin the store had on AWS until 2026-12
+#' (`s3.us-east-1.amazonaws.com/oceanmetrics.io-public`). Such a URL still classifies as `store` (it
+#' is not served by the VM), but it stops answering when that bucket is deleted.
+#'
 #' @param urls character vector of URLs
 #' @param bases named list from [atlas_bases()]
-#' @return a data frame with `url`, `host` and `class`
+#' @return a data frame with `url`, `host`, `class` and `retired`
 #' @importFrom stats na.omit
 #' @export
 #' @concept urls
@@ -131,10 +135,11 @@ url_audit <- function(urls, bases = atlas_bases()) {
   is_bulk <- grepl(bulk_re, tolower(p$path)) |
     (!is.na(p$host) & p$host == file_host & grepl("^/(pmtiles|derived)/(.*/)?$", tolower(p$path)))
 
-  # the S3 origin stays `store` beside the current base until S3 is retired: v1-v6 pointers still name it, and the
-  # gate's question is VM-vs-object-store, not which store (R2 migration, 0.70.0)
-  s3_origin <- paste0("https://s3.us-east-1.amazonaws.com/", sub("^s3://", "", atlas_bucket()))
-  in_store <- !is.na(urls) & (.url_under(urls, bases$store) | .url_under(urls, s3_origin))
+  # the retired AWS origin still classifies as `store`: this gate's question is VM-vs-object-store, and published
+  # pointers of old releases may name it. whether a URL names the retired origin is `retired` (a dead link once the
+  # AWS bucket is deleted), which url_audit_assert(retired = "error") stops on
+  retired  <- !is.na(urls) & .url_under(urls, STORE_ORIGIN_RETIRED)
+  in_store <- !is.na(urls) & (.url_under(urls, bases$store) | retired)
 
   class <- ifelse(is.na(urls), NA_character_,
            ifelse(in_store,    "store",
@@ -142,7 +147,7 @@ url_audit <- function(urls, bases = atlas_bases()) {
            ifelse(is_proj & is_bulk, "vm_bulk",
            ifelse(is_proj,     "page", "external")))))
 
-  data.frame(url = urls, host = p$host, class = class, stringsAsFactors = FALSE)
+  data.frame(url = urls, host = p$host, class = class, retired = retired, stringsAsFactors = FALSE)
 }
 
 #' Stop when a URL would be served as bulk bytes from the VM
@@ -151,17 +156,32 @@ url_audit <- function(urls, bases = atlas_bases()) {
 #' object store for bulk bytes. Errors with the count and up to five examples if
 #' any URL is `vm_bulk` ([url_audit()]) and matches no regex in `allow`.
 #'
+#' With `retired = "error"` it also stops on any URL that names the retired AWS origin of the store
+#' (the `retired` column of [url_audit()]): what a publish must check once R2 is the only store. The
+#' default follows `options(msens.retired_origin = )`, else `MSENS_RETIRED_ORIGIN`, else `"allow"`
+#' (unchanged behaviour while the AWS bucket still answers).
+#'
 #' @param urls character vector of URLs
 #' @param what what is being checked, for the message
 #' @param allow regular expressions of `vm_bulk` URLs that are accepted
 #' @param bases named list from [atlas_bases()]
+#' @param retired `"allow"` or `"error"`: what a URL on the retired AWS origin does
 #' @return the [url_audit()] table, invisibly
 #' @importFrom utils head
 #' @export
 #' @concept urls
-url_audit_assert <- function(urls, what = "urls", allow = character(), bases = atlas_bases()) {
+url_audit_assert <- function(urls, what = "urls", allow = character(), bases = atlas_bases(),
+                             retired = getOption("msens.retired_origin", Sys.getenv("MSENS_RETIRED_ORIGIN", "allow"))) {
   stopifnot(is.character(what), length(what) == 1, is.character(allow))
+  retired <- match.arg(retired, c("allow", "error"))
   a   <- url_audit(urls, bases)
+  if (retired == "error" && any(a$retired)) {
+    ex <- head(unique(a$url[a$retired]), 5)
+    stop(sprintf(
+      "%s: %s URL(s) name the retired AWS origin of the store instead of %s, e.g.\n  %s",
+      what, format(sum(a$retired), big.mark = ","), bases$store, paste(ex, collapse = "\n  ")),
+      call. = FALSE)
+  }
   bad <- !is.na(a$class) & a$class == "vm_bulk"
   if (length(allow) && any(bad))
     bad <- bad & !Reduce(`|`, lapply(allow, \(re) grepl(re, a$url)))

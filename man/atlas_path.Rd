@@ -12,7 +12,7 @@ atlas_path(con, ...)
 \item{...}{path parts under the version root, e.g. \code{"tables"}, \code{"taxon.parquet"}}
 }
 \value{
-an \verb{s3://…} string
+an \verb{https://…} string on the storage host
 }
 \description{
 Path to a release component under the atlas base

@@ -95,15 +95,15 @@ native_url <- function(ds_key, hash, type = c("cog", "pmtiles"), base = atlas_ba
 #' lookup. Both `.tif` and `.pmtiles` are indexed.
 #'
 #' @param ds_key restrict to one dataset's prefix, or `NULL` for the whole store
-#' @param bucket S3 URI of the atlas root
-#' @param aws path to the `aws` CLI
+#' @param root key prefix of the atlas root in the store
+#' @param base the store's HTTPS base ([atlas_bases()]`$store`)
 #' @return character vector of `hash` values already present
 #' @export
 #' @concept cog_store
-native_store_index <- function(ds_key = NULL, bucket = paste0(atlas_bucket(), "/marine-atlas"), aws = "aws") {
+native_store_index <- function(ds_key = NULL, root = "marine-atlas", base = atlas_bases()$store) {
   pre <- if (is.null(ds_key)) "native/" else sprintf("native/%s/", ds_key)
   # the release-scoped v8/v9 layout also lives under native/; only {ds_key}/{hash}.ext counts
-  .store_hashes(pre, "/[0-9a-f]{16}\\.(tif|pmtiles)$", bucket, aws)
+  .store_hashes(pre, "/[0-9a-f]{16}\\.(tif|pmtiles)$", root, base)
 }
 
 #' Rewrite original-surface rows to the content-addressed store

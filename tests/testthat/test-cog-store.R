@@ -81,19 +81,23 @@ test_that("object keys are namespaced by grid, since cell_id needs one to mean a
 })
 
 test_that("an empty store is empty, not an error", {
-  withr::local_envvar(MSENS_STORE_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public")   # the aws listing path
-  # `aws s3 ls` exits 1 with no output when the prefix does not exist yet -- the
-  # normal state before the first publish. Treating that as a failure made the
-  # first run warn and fall back, publishing everything as if nothing existed.
-  fake <- withr::local_tempfile(fileext = ".sh")
-  writeLines(c("#!/bin/sh", "exit 1"), fake); Sys.chmod(fake, "0755")
-  expect_equal(cog_store_index("global05", aws = fake), character())
+  # a prefix that does not exist yet is the normal state before the first publish. treating that as a
+  # failure made the first run warn and fall back, publishing everything as if nothing existed. the
+  # store is listed through the storage host (a 404) or the R2 remote (rclone exit 3): never AWS.
+  withr::local_options(msens.atlas_bases = NULL); withr::local_envvar(MSENS_STORE_BASE = "https://h", MSENS_STORAGE_LIST = "host")
+  local_mocked_bindings(.storage_fetch = function(url) stop("HTTP 404 Not Found"))
+  expect_equal(cog_store_index("global05"), character())
 
-  # a non-zero exit that actually SAID something is still an error
-  noisy <- withr::local_tempfile(fileext = ".sh")
-  writeLines(c("#!/bin/sh", "echo 'An error occurred (AccessDenied)' >&2", "exit 1"), noisy)
-  Sys.chmod(noisy, "0755")
-  expect_error(cog_store_index("global05", aws = noisy), "failed")
+  # a listing that actually FAILED is still an error
+  local_mocked_bindings(.storage_fetch = function(url) stop("HTTP 403 Forbidden"))
+  expect_error(cog_store_index("global05"), "403")
+
+  # the same two cases on the rclone path
+  withr::local_envvar(MSENS_STORAGE_LIST = "rclone")
+  local_mocked_bindings(store_rclone = function() list(bin = "rclone", remote = "r2:bkt"),
+                        storage_list_rclone = function(prefix, rclone, recursive = TRUE, run = NULL)
+                          msens:::storage_list_real(prefix, base = "https://h", fetch = function(url) stop("HTTP 404"), pace = 0))
+  expect_equal(cog_store_index("global05"), character())
 })
 
 test_that("the encoding is part of the object identity, not just the payload", {

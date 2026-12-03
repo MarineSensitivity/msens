@@ -1,4 +1,9 @@
-# storage.R — a browsable front door for the public S3 bucket
+# storage.R — a browsable front door for a bucket that cannot list itself
+#
+# RETIRED 2026-11-13: the storage host (a Cloudflare Worker over R2) lists a folder itself, as HTML or
+# JSON (storage_list() in storage_host.R), so no index page is generated or published any more. The
+# generator is kept for its tests and for a store without a listing front door. What follows describes
+# the AWS bucket the store lived in until 2026-12.
 #
 # S3 serves OBJECTS, not directories. A URL ending in "/" 404s unless an object
 # literally has that key, and anonymous ListBucket is denied on this bucket
@@ -18,36 +23,26 @@
 # nobody reads, so machine-only trees are summarized at their parent rather than
 # walked (see `skip` and `max_depth`).
 
-#' List every object under a prefix
+#' List every object under a prefix (deprecated: use [storage_list()])
 #'
-#' Uses the credentialed `aws` CLI rather than the anonymous XML API, because
-#' this bucket denies anonymous `ListBucket`.
+#' Until 0.72.0 this ran the credentialed `aws s3 ls --recursive` against the AWS bucket. That bucket is
+#' retired: the function now lists the store through [storage_list()] (the storage host, or the R2
+#' remote of `rclone`) and never calls `aws`. It is kept for [build_storage_index()]'s callers.
 #'
-#' @param bucket S3 URI (e.g. `s3://oceanmetrics.io-public`)
+#' @param bucket ignored unless it names a bucket other than the store's, which is an error (there is
+#'   no listing of a foreign bucket here)
 #' @param prefix key prefix to list ("" for the whole bucket)
-#' @param aws path to the `aws` CLI
+#' @param aws ignored
 #' @return a data frame of `key` and `size` (bytes)
 #' @export
 #' @concept storage
-s3_list_all <- function(bucket = atlas_bucket(), prefix = "", aws = "aws") {
-  uri <- sub("/+$", "", bucket)
-  if (nzchar(prefix)) uri <- paste0(uri, "/", sub("^/+", "", prefix))
-  out <- suppressWarnings(system2(aws, c("s3", "ls", "--recursive", shQuote(paste0(uri, "/"))),
-                                  stdout = TRUE, stderr = TRUE))
-  txt <- out[nzchar(trimws(out))]
-  if (!is.null(attr(out, "status")) && attr(out, "status") != 0) {
-    if (length(txt))
-      stop(sprintf("listing '%s' failed: %s", uri, paste(utils::tail(txt, 3), collapse = " ")),
-           call. = FALSE)
-    return(data.frame(key = character(), size = numeric(), stringsAsFactors = FALSE))
-  }
-  # "2026-08-10 16:16:06        3 marine-atlas/latest.txt"
-  m <- regmatches(txt, regexec("^\\S+\\s+\\S+\\s+(\\d+)\\s+(.+)$", txt))
-  ok <- vapply(m, length, integer(1)) == 3L
-  if (!any(ok)) return(data.frame(key = character(), size = numeric(), stringsAsFactors = FALSE))
-  data.frame(key  = vapply(m[ok], `[`, character(1), 3),
-             size = as.numeric(vapply(m[ok], `[`, character(1), 2)),
-             stringsAsFactors = FALSE)
+s3_list_all <- function(bucket = atlas_bucket(), prefix = "", aws = NULL) {
+  .Deprecated("storage_list")
+  bucket <- sub("/+$", "", bucket)
+  stopifnot("s3_list_all() lists the store only (atlas_bucket()); use storage_list()" =
+              bucket %in% c(atlas_bucket(), STORE_BUCKET_RETIRED))
+  d <- storage_list(prefix)
+  data.frame(key = d$key, size = d$size, stringsAsFactors = FALSE)
 }
 
 .fmt_size <- function(b) {
@@ -230,7 +225,7 @@ build_storage_index <- function(objs,
                    "<th class='num'>size</th></tr></thead><tbody>",
                    paste(rows, collapse = ""), "</tbody></table>")
     list(key  = paste0(pre, "index.html"),
-         html = storage_page(if (nzchar(d)) d else "oceanmetrics.io-public",
+         html = storage_page(if (nzchar(d)) d else basename(obj_url),   # the store, by the last part of its base
                              sprintf("%s object(s), %s", format(nrow(here), big.mark = ","),
                                      .fmt_size(sum(here$size))),
                              body, crumbs, ga4_id = ga4_id))

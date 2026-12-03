@@ -2,22 +2,24 @@
 % Please edit documentation in R/storage.R
 \name{s3_list_all}
 \alias{s3_list_all}
-\title{List every object under a prefix}
+\title{List every object under a prefix (deprecated: use \code{\link[=storage_list]{storage_list()}})}
 \usage{
-s3_list_all(bucket = atlas_bucket(), prefix = "", aws = "aws")
+s3_list_all(bucket = atlas_bucket(), prefix = "", aws = NULL)
 }
 \arguments{
-\item{bucket}{S3 URI (e.g. \verb{s3://oceanmetrics.io-public})}
+\item{bucket}{ignored unless it names a bucket other than the store's, which is an error (there is
+no listing of a foreign bucket here)}
 
 \item{prefix}{key prefix to list ("" for the whole bucket)}
 
-\item{aws}{path to the \code{aws} CLI}
+\item{aws}{ignored}
 }
 \value{
 a data frame of \code{key} and \code{size} (bytes)
 }
 \description{
-Uses the credentialed \code{aws} CLI rather than the anonymous XML API, because
-this bucket denies anonymous \code{ListBucket}.
+Until 0.72.0 this ran the credentialed \verb{aws s3 ls --recursive} against the AWS bucket. That bucket is
+retired: the function now lists the store through \code{\link[=storage_list]{storage_list()}} (the storage host, or the R2
+remote of \code{rclone}) and never calls \code{aws}. It is kept for \code{\link[=build_storage_index]{build_storage_index()}}'s callers.
 }
 \concept{storage}

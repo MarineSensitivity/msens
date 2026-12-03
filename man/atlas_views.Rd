@@ -7,18 +7,25 @@
 atlas_views(
   con,
   base = attr(con, "atlas_base"),
-  region = "us-east-1",
-  anon = FALSE
+  region = NULL,
+  anon = FALSE,
+  s3_base = attr(con, "atlas_s3"),
+  fetch = NULL
 )
 }
 \arguments{
 \item{con}{connection from \code{\link[=attach_atlas]{attach_atlas()}}}
 
-\item{base}{atlas base URL (defaults to \code{attr(con, "atlas_base")})}
+\item{base}{base of the release (defaults to \code{attr(con, "atlas_base")}); an \verb{s3://} URI of the
+store is mapped to HTTPS by \code{\link[=store_http]{store_http()}}}
 
-\item{region}{S3 region}
+\item{region}{ignored (kept for callers of the pre-0.73.0 signature)}
 
-\item{anon}{if \code{TRUE}, skip the credentialed \code{model_cell} glob view}
+\item{anon}{if \code{TRUE}, skip the \code{model_cell} view}
+
+\item{s3_base}{\verb{s3://} base of the release for the opt-in glob (defaults to \code{attr(con, "atlas_s3")})}
+
+\item{fetch}{for tests: passed to \code{\link[=model_cell_urls]{model_cell_urls()}}}
 }
 \value{
 \code{con}, invisibly
@@ -27,11 +34,12 @@ atlas_views(
 Mirrors the view set the serving \code{serve.duckdb} exposes, so the calc/score
 helpers that reference bare table names (\code{tbl(con, "zone")}, \code{scores_for_pra()},
 \code{species_for_cells()}, …) compose directly with an \code{\link[=attach_atlas]{attach_atlas()}} connection.
-Single-file tables are read via \strong{path-style HTTPS} (anonymous GET + HTTP range;
-the dotted bucket breaks virtual-hosted TLS). \code{model_cell} is Hive-partitioned
-under \verb{serve/} and its glob needs S3 LIST, so it is created only when
-\code{anon = FALSE} (credentialed); it joins \code{model} back so ad-hoc queries select by
-the stable \code{mdl_key}, not the volatile \code{mdl_id}. The scoring tables store the
-metric in \code{val}; a \verb{val AS value} alias is exposed for back-compat.
+Single-file tables are read over HTTPS from the storage host (anonymous GET + HTTP range).
+\code{model_cell} is Hive-partitioned under \verb{serve/}: it is read from the file list of
+\code{\link[=model_cell_urls]{model_cell_urls()}} (the host's folder listing, no credentials), or by a glob through the
+S3-compatible API when \code{\link[=attach_atlas]{attach_atlas()}} was opted into it (\code{s3_base}). It joins \code{model} back so
+ad-hoc queries select by the stable \code{mdl_key}, not the volatile \code{mdl_id}. A release without the
+listing (or without \verb{serve/model_cell/}) gets a warning and no \code{model_cell} view. The scoring
+tables store the metric in \code{val}; a \verb{val AS value} alias is exposed for back-compat.
 }
 \concept{atlas}

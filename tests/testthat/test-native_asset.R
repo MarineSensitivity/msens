@@ -196,17 +196,19 @@ test_that("regression: a taxon whose own surface is an input model keeps `merged
 })
 
 test_that("native_store_index lists only {ds_key}/{hash}.ext objects, ignoring the release-scoped layout", {
-  withr::local_envvar(MSENS_STORE_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public")   # the aws listing path
-  fake <- tempfile(); H <- "0123456789abcdef"
-  writeLines(c("#!/bin/sh", "cat <<EOF",
-    sprintf("2026-09-30 10:00:00  1 marine-atlas/native/am/%s.tif", H),
-    sprintf("2026-09-30 10:00:00  1 marine-atlas/native/bl/%s.pmtiles", "fedcba9876543210"),
-    "2026-09-30 10:00:00  1 marine-atlas/native/am_native/am_Fis-1.tif",
-    "2026-09-30 10:00:00  1 marine-atlas/native/pmtiles/bl/22694870.pmtiles", "EOF"), fake)
-  Sys.chmod(fake, "0755")
-  expect_setequal(native_store_index(aws = fake), c(H, "fedcba9876543210"))
-  empty <- tempfile(); writeLines(c("#!/bin/sh", "exit 1"), empty); Sys.chmod(empty, "0755")
-  expect_equal(native_store_index(aws = empty), character())                # empty store is not an error
+  H <- "0123456789abcdef"; rc <- list(bin = "rclone", remote = "r2:bkt")
+  listing <- c(sprintf("am/%s.tif\t1\t2026-09-30T10:00:00Z", H),
+               sprintf("bl/%s.pmtiles\t1\t2026-09-30T10:00:00Z", "fedcba9876543210"),
+               "am_native/am_Fis-1.tif\t1\t2026-09-30T10:00:00Z",
+               "pmtiles/bl/22694870.pmtiles\t1\t2026-09-30T10:00:00Z")
+  asked <- character()
+  local_mocked_bindings(storage_list = function(prefix, base = NULL, ...) { asked <<- c(asked, prefix)
+    msens:::storage_list_rclone(prefix, rclone = rc, run = function(bin, args) listing) })
+  expect_setequal(native_store_index(), c(H, "fedcba9876543210"))
+  expect_identical(asked, "marine-atlas/native/")
+  local_mocked_bindings(storage_list = function(prefix, base = NULL, ...)
+    msens:::storage_list_rclone(prefix, rclone = rc, run = function(bin, args) structure(character(), status = 3L)))
+  expect_equal(native_store_index(), character())                           # empty store is not an error
 })
 
 test_that("key_map matches a v1-v7 model whose original keys differently (IUCN: name in v7, id_no in v8)", {

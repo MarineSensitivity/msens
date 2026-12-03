@@ -8,7 +8,9 @@ url_audit_assert(
   urls,
   what = "urls",
   allow = character(),
-  bases = atlas_bases()
+  bases = atlas_bases(),
+  retired = getOption("msens.retired_origin", Sys.getenv("MSENS_RETIRED_ORIGIN",
+    "allow"))
 )
 }
 \arguments{
@@ -19,6 +21,8 @@ url_audit_assert(
 \item{allow}{regular expressions of \code{vm_bulk} URLs that are accepted}
 
 \item{bases}{named list from \code{\link[=atlas_bases]{atlas_bases()}}}
+
+\item{retired}{\code{"allow"} or \code{"error"}: what a URL on the retired AWS origin does}
 }
 \value{
 the \code{\link[=url_audit]{url_audit()}} table, invisibly
@@ -27,5 +31,11 @@ the \code{\link[=url_audit]{url_audit()}} table, invisibly
 The publish-time gate: pointer tables, manifests and bundles must name the
 object store for bulk bytes. Errors with the count and up to five examples if
 any URL is \code{vm_bulk} (\code{\link[=url_audit]{url_audit()}}) and matches no regex in \code{allow}.
+}
+\details{
+With \code{retired = "error"} it also stops on any URL that names the retired AWS origin of the store
+(the \code{retired} column of \code{\link[=url_audit]{url_audit()}}): what a publish must check once R2 is the only store. The
+default follows \code{options(msens.retired_origin = )}, else \code{MSENS_RETIRED_ORIGIN}, else \code{"allow"}
+(unchanged behaviour while the AWS bucket still answers).
 }
 \concept{urls}

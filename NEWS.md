@@ -1,3 +1,39 @@
+# msens 0.73.0
+* **R2 is the only store.** Nothing in the package runs the `aws` CLI or defaults to the AWS bucket the
+  store lived in until 2026-12 (`oceanmetrics.io-public`, retired). Every reader goes through the storage
+  host, `atlas_bases()$store` (`https://storage.oceanmetrics.io`, a Cloudflare Worker over R2).
+* `attach_atlas()` reads the whole release over HTTPS with no credentials: `attr(con, "atlas_base")` and
+  `atlas_path()` are `https://` now (were `s3://`), and the `model_cell` view is built from the file list
+  of the new `model_cell_urls()` (the host's folder listing, a thousand partitions a request) because
+  httpfs cannot glob over HTTPS. A query by `mdl_id` still opens one partition. Arguments: `bucket` now
+  defaults to `NULL`; passing an `s3://` URI of the atlas root (with `endpoint`, or `MSENS_S3_ENDPOINT`,
+  and `region`, default `"auto"`) is the explicit opt-in for the S3-compatible API of R2, which reads
+  `model_cell` by a glob with a credential-chain secret. New argument `base`. `anon = TRUE` still means
+  "no `model_cell` view". A listing that fails is a warning, where a missing credential used to fail
+  silently. `atlas_views()` gains `s3_base` and `fetch`; its `region` is ignored.
+* New `model_cell_urls()` and `model_cell_view_sql()`: the files of a release's `model_cell` and the one
+  definition of the view, shared with the release notebook's view database.
+* `storage_list()` lists against the storage host alone. The fallback to `aws s3 ls` is removed, and so
+  is the argument `aws`. The Worker lists one level at a time, so recursion is client-side: one request
+  per folder, every `?cursor=` page, paced (`pace`, default 0.1 s: about ten requests a second) and
+  retried on `429` / `5xx` with the server's `Retry-After` (and on a `400` of a cursor page, which the
+  Worker answers for a transient failure of the bucket listing). On a machine that holds the `rclone` remote
+  of the R2 bucket (new `store_rclone()`: the Ocean Metrics wrapper `om-publish` writes through), a
+  recursive listing is one read-only `rclone lsf -R` instead (`via = "auto"`, the default;
+  `MSENS_STORAGE_LIST=host|rclone|auto` or `options(msens.storage_list = )`). The rclone path gives no
+  `etag`. New `storage_folders()`: the sub-folders of one level.
+* `cog_store_index()` and `native_store_index()` take `root` and `base` in place of `bucket` and `aws`,
+  and list through `storage_list()`.
+* `atlas_bucket()` defaults to the R2 bucket, `s3://oceanmetrics-io-public-enam` (was the AWS bucket).
+  `store_http()` maps both that and the retired AWS name of the store to the storage host, so an old
+  `s3://oceanmetrics.io-public/...` path never resolves to AWS.
+* `s3_list_all()` is deprecated: it lists through `storage_list()` and ignores `aws`.
+* `url_audit()` gains the column `retired` (a URL under the retired AWS origin; its class stays `store`),
+  and the classification no longer follows `atlas_bucket()`. `url_audit_assert()` gains
+  `retired = "allow" | "error"` (default `options(msens.retired_origin = )`, else
+  `MSENS_RETIRED_ORIGIN`, else `"allow"`): with `"error"` a publish stops on any URL that still names the
+  retired origin.
+
 # msens 0.72.0
 * `stac_build()` writes the released version **1.1.0** of the `sdm` STAC extension by default and gains
   `sdm_version = c("1.1.0", "1.0.0")`. Under `"1.1.0"` every Item and dataset Collection names the identifier

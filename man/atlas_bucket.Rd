@@ -2,7 +2,7 @@
 % Please edit documentation in R/storage_host.R
 \name{atlas_bucket}
 \alias{atlas_bucket}
-\title{The \verb{s3://} URI of the store bucket}
+\title{The \verb{s3://} URI of the store bucket (the S3-compatible API of R2)}
 \usage{
 atlas_bucket()
 }
@@ -10,7 +10,9 @@ atlas_bucket()
 a single \verb{s3://bucket} string with no trailing slash
 }
 \description{
-For the S3-API callers (\verb{aws s3 ls}, DuckDB httpfs globs); HTTPS readers use \code{\link[=atlas_bases]{atlas_bases()}}\verb{$store}.
-\code{MSENS_STORE_BUCKET} or \code{options(msens.atlas_bucket = )} override the default.
+Only the opt-in S3-API callers use it (\code{\link[=attach_atlas]{attach_atlas()}}\verb{(bucket = )}, an \code{rclone} remote); every
+default reader goes through HTTPS, \code{\link[=atlas_bases]{atlas_bases()}}\verb{$store}. \code{MSENS_STORE_BUCKET} or
+\code{options(msens.atlas_bucket = )} override the default, the R2 bucket \code{oceanmetrics-io-public-enam}.
+The bucket the store had on AWS is retired and is no longer a default of anything.
 }
 \concept{urls}

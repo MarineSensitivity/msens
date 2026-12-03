@@ -86,8 +86,8 @@
 
 #' Base HTTPS URL of the marine-atlas release tree
 #'
-#' Path-style, because the bucket name contains dots and so breaks
-#' virtual-hosted-style TLS (see [attach_atlas()] for the same constraint).
+#' The atlas root on the storage host ([atlas_bases()]`$atlas`). An `s3://` URI of the store's own
+#' bucket maps there too ([store_http()]).
 #'
 #' @param bucket S3 URI of the atlas root; `NULL` (the default) = [atlas_bases()]`$atlas`, the one setting
 #' @param region S3 region (a foreign bucket only)

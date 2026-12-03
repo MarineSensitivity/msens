@@ -6,16 +6,16 @@
 \usage{
 cog_store_index(
   grid_id = NULL,
-  bucket = paste0(atlas_bucket(), "/marine-atlas"),
-  aws = "aws"
+  root = "marine-atlas",
+  base = atlas_bases()$store
 )
 }
 \arguments{
 \item{grid_id}{restrict to one grid's prefix, or \code{NULL} for the whole store}
 
-\item{bucket}{S3 URI of the atlas root}
+\item{root}{key prefix of the atlas root in the store}
 
-\item{aws}{path to the \code{aws} CLI}
+\item{base}{the store's HTTPS base (\code{\link[=atlas_bases]{atlas_bases()}}\verb{$store})}
 }
 \value{
 character vector of \code{content_hash} values already present
@@ -24,5 +24,10 @@ character vector of \code{content_hash} values already present
 ONE recursive listing into a set, so "is this already published?" is a lookup
 rather than a HEAD request per model — at ~30k models per release the
 per-object form is the difference between seconds and hours.
+}
+\details{
+The listing is \code{\link[=storage_list]{storage_list()}}'s: the storage host's JSON listing, or the R2 remote of \code{rclone} on a
+machine that has one. A prefix that does not exist yet (the state before the first publish) is an
+empty store, not an error.
 }
 \concept{cog_store}

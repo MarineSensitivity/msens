@@ -15,7 +15,8 @@ store_http(path, region = "us-east-1")
 an \verb{https://} URL
 }
 \description{
-The bucket of \code{\link[=atlas_bucket]{atlas_bucket()}} maps to \code{\link[=atlas_bases]{atlas_bases()}}\verb{$store}; any other bucket keeps the
-path-style S3 form (the dotted bucket name breaks virtual-hosted TLS).
+The bucket of \code{\link[=atlas_bucket]{atlas_bucket()}} maps to \code{\link[=atlas_bases]{atlas_bases()}}\verb{$store}, and so does the retired AWS name of
+the same store (paths written before the move to R2 still carry it). Any other bucket is somebody
+else's and keeps the path-style AWS form.
 }
 \concept{urls}

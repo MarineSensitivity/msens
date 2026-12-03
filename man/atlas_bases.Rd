@@ -11,7 +11,7 @@ a named list of base URLs (no trailing slash)
 }
 \description{
 The single place the hosts are named. The defaults are
-\code{store} (the S3 object store, path-style: the dotted bucket breaks vhost TLS),
+\code{store} (the object store's HTTPS front door, the storage host over R2),
 \code{atlas} (\verb{<store>/marine-atlas}), \code{file}, \code{storage}, \code{titiler},
 \code{titiler_legacy}, \code{stac}, \code{stac_api}, \code{app} and \code{preview}.
 }

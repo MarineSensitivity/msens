@@ -146,3 +146,32 @@ test_that("url_audit_assert() stops on vm_bulk, with count and examples; allow i
   expect_silent(url_audit_assert(bad, allow = "/pmtiles/"))
   expect_s3_class(url_audit_assert(bad, allow = "/pmtiles/"), "data.frame")
 })
+
+# ---- 0.73.0: the AWS origin of the store is retired ----
+
+test_that("url_audit() flags a URL on the retired AWS origin: still `store`, and `retired`", {
+  withr::local_options(msens.atlas_bases = NULL, msens.atlas_bucket = NULL); withr::local_envvar(MSENS_STORE_BASE = NA, MSENS_STORE_BUCKET = NA)
+  a <- url_audit(c("https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v7/a.tif",
+                   "https://storage.oceanmetrics.io/marine-atlas/v7/a.tif",
+                   "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public-other/x.tif",
+                   "https://obis-maps.s3.amazonaws.com/x.tif", NA))
+  expect_identical(a$class,   c("store", "store", "external", "external", NA))
+  expect_identical(a$retired, c(TRUE, FALSE, FALSE, FALSE, FALSE))
+  expect_identical(names(a), c("url", "host", "class", "retired"))
+  # the classification no longer follows the bucket setting: moving atlas_bucket() does not un-retire the origin
+  withr::local_envvar(MSENS_STORE_BUCKET = "s3://oceanmetrics-io-public-enam")
+  expect_true(url_audit("https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/x.tif")$retired)
+})
+
+test_that("url_audit_assert(retired = 'error') stops a publish that still names the retired origin; the default allows it", {
+  withr::local_options(msens.atlas_bases = NULL, msens.retired_origin = NULL); withr::local_envvar(MSENS_STORE_BASE = NA, MSENS_RETIRED_ORIGIN = NA)
+  old <- "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v7/a.tif"
+  new <- "https://storage.oceanmetrics.io/marine-atlas/v7/a.tif"
+  expect_silent(url_audit_assert(c(old, new)))
+  expect_silent(url_audit_assert(c(new, NA), retired = "error"))
+  expect_error(url_audit_assert(c(old, new, old), what = "v7 pointers", retired = "error"),
+               "v7 pointers: 2 URL\\(s\\) name the retired AWS origin of the store instead of https://storage.oceanmetrics.io")
+  withr::local_envvar(MSENS_RETIRED_ORIGIN = "error"); expect_error(url_audit_assert(old), "retired AWS origin")
+  withr::local_options(msens.retired_origin = "allow"); expect_silent(url_audit_assert(old))
+  expect_error(url_audit_assert(old, retired = "maybe"), "arg")
+})

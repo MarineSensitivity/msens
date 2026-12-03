@@ -15,7 +15,7 @@ atlas_base_url(bucket = NULL, region = "us-east-1")
 an \verb{https://} base URL with no trailing slash
 }
 \description{
-Path-style, because the bucket name contains dots and so breaks
-virtual-hosted-style TLS (see \code{\link[=attach_atlas]{attach_atlas()}} for the same constraint).
+The atlas root on the storage host (\code{\link[=atlas_bases]{atlas_bases()}}\verb{$atlas}). An \verb{s3://} URI of the store's own
+bucket maps there too (\code{\link[=store_http]{store_http()}}).
 }
 \concept{version}

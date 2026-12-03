@@ -9,7 +9,10 @@ storage_list(
   base = atlas_bases()$store,
   recursive = TRUE,
   fetch = NULL,
-  aws = "aws"
+  via = .storage_list_via(),
+  pace = 0.1,
+  rclone = store_rclone(),
+  run = NULL
 )
 }
 \arguments{
@@ -19,17 +22,37 @@ storage_list(
 
 \item{recursive}{descend into sub-folders}
 
-\item{fetch}{for tests: \verb{function(url) -> parsed JSON list}; default GETs with httr2}
+\item{fetch}{for tests: \verb{function(url) -> parsed JSON list} (forces the host path); default GETs with httr2}
 
-\item{aws}{path to the \code{aws} CLI (S3 origin only)}
+\item{via}{\code{"auto"}, \code{"host"} or \code{"rclone"}}
+
+\item{pace}{seconds between two requests of the host path}
+
+\item{rclone}{the remote from \code{\link[=store_rclone]{store_rclone()}} (\code{NULL}: none)}
+
+\item{run}{for tests: \verb{function(bin, args) -> lines with attribute status}; default \code{system2()}}
 }
 \value{
-data frame \code{key}, \code{size} (bytes), \code{uploaded} (character, \code{NA} on S3), \code{etag} (\code{NA} on S3)
+data frame \code{key}, \code{size} (bytes), \code{uploaded} (character) and \code{etag} (\code{NA} on the rclone path),
+sorted by \code{key}
 }
 \description{
-On the storage host the Worker answers a folder URL with JSON (\code{Accept: application/json}:
-\code{prefix}, \code{folders}, \code{objects[key,size,uploaded,etag]}, \code{cursor}), paged by \verb{?cursor=}; a
-recursive listing walks \code{folders}. On the S3 origin (no anonymous listing) it falls back to
-\verb{aws s3 ls --recursive} with the host's credentials. Either way the result is the same shape.
+Two paths, one result shape, and neither touches AWS:
+}
+\details{
+\itemize{
+\item \strong{host} (works everywhere, no credentials): the Worker answers a folder URL with JSON
+(\code{Accept: application/json}: \code{prefix}, \code{folders}, \code{objects[key,size,uploaded,etag]}, \code{cursor}), one
+level at a time, at most 1,000 entries a page, paged by \verb{?cursor=}. The Worker has no recursive
+listing, so recursion is done here: one request per folder, paced (\code{pace} seconds apart, about ten
+a second by default, under the Worker's anonymous rate tier) and retried on \code{429} and \verb{5xx} with the
+server's \code{Retry-After}. An empty folder is a 404 and lists as nothing.
+\item \strong{rclone} (a publishing machine, see \code{\link[=store_rclone]{store_rclone()}}): one \verb{rclone lsf} of the R2 remote. It is
+read-only, sees restricted prefixes the host hides from anonymous readers, and gives no \code{etag}.
+}
+
+\code{via = "auto"} (the default; \code{MSENS_STORAGE_LIST} or \code{options(msens.storage_list = )} change it) takes
+rclone for a recursive listing of the configured store when the machine has the remote, and the host
+otherwise. A prefix that does not exist lists as zero rows on both paths.
 }
 \concept{storage}

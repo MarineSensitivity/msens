@@ -13,7 +13,7 @@ asset_catalog_read(base = atlas_base_url())
 the validated catalog
 }
 \description{
-\code{assets.parquet} at the atlas root, readable anonymously (the bucket denies anonymous listing,
-which is why "already stored?" is an anti-join against this file and not an \verb{aws s3 ls}).
+\code{assets.parquet} at the atlas root, readable anonymously ("already stored?" is an anti-join against
+this file, one read, and not a listing of the store).
 }
 \concept{cog_store}
