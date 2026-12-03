@@ -1,3 +1,45 @@
+# msens 0.70.0
+
+* `stac_build()` writes the released version **1.1.0** of the `sdm` STAC extension by default and gains
+  `sdm_version = c("1.1.0", "1.0.0")`. Under `"1.1.0"` every Item and dataset Collection names the identifier
+  `https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json` and is validated against that schema before anything
+  is written. `"1.0.0"` keeps producing the catalog as it was published, byte for byte
+  (`tests/testthat/stac_golden`, 57 files, untouched); `tests/testthat/stac_gold_1.1` pins the same
+  releases in 1.1.0. `stac_sdm_props()`, `stac_dataset_collection()`, `stac_model_cell_item()` and
+  `stac_season_cog_item()` take the same argument. A release that is rebuilt therefore changes identifier:
+  pass `sdm_version = "1.0.0"` to keep the old one.
+* What differs under 1.1.0, besides the identifier: the keyed data asset of a model-surface Item (Parquet
+  keyed by `cell_id`, no geometry column) carries `sdm:spatial_key` (`column` `cell_id`, `scheme` `grid`,
+  `href` the release's `tables/cell.parquet`) and `sdm:value_column` (`val`) in place of the 1.0.0 stand-in
+  `table:primary_geometry: "cell_id"`; a `dataset.temporal_res` of `annual` is valid; and `sdm:areas` and
+  `sdm:reviews` are written. The builder never wrote the deprecated `sdm:h3_resolution`.
+* `sdm:areas` from what a release records: the datasets its `dataset` table flags `is_mask` (expert ranges,
+  critical habitat) become areas with role `mask` on the Collection and the Item of the merged dataset
+  `ms_merge`, with `title` (display name), `scheme` (`iucn_range` for `rng_iucn`; `birdlife_range`,
+  `fws_range`, `swot_dps_range`, `critical_habitat`, `core_area`, `esa_listed_entity` for the other keys msens
+  knows; none for an unknown key), `citation` (the dataset's) and `href` (the mask dataset's own Collection).
+  New `stac_mask_areas()`. No gazetteer reference is written: the release tables hold no place identifiers.
+* Areas and reviews a release does not record come through two new arguments of `stac_build()` and of the
+  node builders, `areas` and `reviews`: plain tables, one row per area or review, by `ds_key` and optionally
+  `mdl_key` (columns in `?stac_areas` and `?stac_reviews`; new `stac_areas()` and `stac_reviews()` turn the
+  rows into Area and Review Objects through `stacsdm4r`). A row that names no model is written on the
+  dataset's Collection and Item; a row that names a model belongs on that model's Item in the STAC API. A
+  review needs its own `date` and a reviewer who is not a contact detail (an `@` is refused). Handing either
+  table over with `sdm_version = "1.0.0"` is an error.
+* New `stac_api_items_sql()`: the `SELECT` behind the per-model Items of the searchable STAC API
+  (`workflows/publish_stac_api.qmd`), so that those Items are valid documents of the extension. Each names
+  the extension's identifier in `stac_extensions`, carries the `sdm:` block the static catalog gives its
+  dataset (the same `stac_sdm_props()`), its taxon as `sdm:taxon` (`scientific_name`, `common_name`,
+  `authorities` from `taxon_authority` / `taxon_id`, `group` from `sp_cat`), and, in 1.1.0, `sdm:areas`
+  (for a merged model, the mask layers its own taxon has a surface in, through `taxon_model`) and
+  `sdm:reviews`. The display hints of a file (`rescale_min`, `rescale_max`, `colormap`) leave the `sdm:`
+  namespace for the `href` of web-map-links links (`xyz`, `tilejson`) built like `cog_tile_url()`, which is
+  where the static catalog has always put them. An asset's media type follows `native_asset.asset_type`
+  (a PMTiles file was labelled a GeoTIFF). New `stac_api_items()` rebuilds, without the server, the Item the
+  API makes from each row, to validate what will be served.
+* Requires `stacsdm4r (>= 0.2.0)`, which bundles the released 1.1.0 specification and adds `sdm_area()`,
+  `sdm_review()` and `sdm_props(areas =, reviews =)`.
+
 # msens 0.69.0
 
 * The STAC builder takes the rules of the `sdm` extension from the new `stacsdm4r` package (a new

@@ -12,7 +12,10 @@ stac_build(
   con = NULL,
   model_asset = NULL,
   has_native_asset = NULL,
-  validate = c("error", "warn")
+  validate = c("error", "warn"),
+  sdm_version = c("1.1.0", "1.0.0"),
+  areas = NULL,
+  reviews = NULL
 )
 }
 \arguments{
@@ -37,13 +40,29 @@ published (v7, v7b since 2026-10-02): pass \code{TRUE} there and its Items link 
 
 \item{validate}{the validation gate. Every Item and Collection that uses the \code{sdm} extension is
 validated, as the JSON text about to be written, with \code{\link[stacsdm4r:sdm_validate]{stacsdm4r::sdm_validate()}} against the
-schema of the extension version msens writes (1.0.0, bundled with \code{stacsdm4r}: no network).
+schema of \code{sdm_version} (bundled with \code{stacsdm4r}: no network).
 \code{"error"} (default) stops with one line per problem (file, JSON pointer, message) and writes
 NOTHING; \code{"warn"} gives the same summary as a warning and writes the catalog anyway. The root
 Catalog and the version Collection carry no \verb{sdm:} field and do not declare the extension:
 \code{sdm_validate()} reports them as not applicable and the gate leaves them alone.
 The condition raised has the class \code{msens_stac_invalid} and carries the problems as a data
 frame in \verb{$errors} (\code{file}, \code{pointer}, \code{message}).}
+
+\item{sdm_version}{version of the \code{sdm} extension the catalog is written in: \code{"1.1.0"} (default,
+the released one) or \code{"1.0.0"} (the catalog as published until msens 0.70.0, byte for byte).
+Under \code{"1.1.0"} every Item and dataset Collection names the 1.1.0 identifier, the keyed data
+asset carries \code{sdm:spatial_key} and \code{sdm:value_column} (see \code{\link[=stac_model_cell_item]{stac_model_cell_item()}}), a
+\code{temporal_res} of \code{annual} is valid, and \code{sdm:areas} / \code{sdm:reviews} are written.}
+
+\item{areas, reviews}{optional tables of the areas that limit a dataset's models and of expert
+reviews, one row each (columns in \code{\link[=stac_areas]{stac_areas()}} and \code{\link[=stac_reviews]{stac_reviews()}}); \code{NULL} writes none
+but the mask layers below. The rows of a dataset that name no model (\code{mdl_key} missing) go on
+its Collection and on its model-surface Item. Only with \code{sdm_version = "1.1.0"}.
+What a release itself records is written without being asked: the datasets its \code{dataset}
+table flags \code{is_mask} become the \code{mask} areas of the merged dataset \code{ms_merge}
+(\code{\link[=stac_mask_areas]{stac_mask_areas()}}). Nothing else in the release tables says where a model was limited
+(no FAO areas, no WoRMS distributions, no regional patches), so any other area, and every
+review, has to come through these two arguments.}
 }
 \value{
 invisibly, the path to the root \code{catalog.json}

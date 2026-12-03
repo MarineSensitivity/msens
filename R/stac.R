@@ -1,5 +1,5 @@
 # generate a static STAC catalog (with the sdm: extension) from the msens stores ----
-# see the sdm extension: https://marinesensitivity.github.io/stac-sdm
+# see the sdm extension: https://oceanmetrics.io/stac-sdm
 # the catalog describes the cloud-native artifacts msens already writes (GeoParquet,
 # COGs) plus the live DuckDB-SQL TiTiler endpoint, with the prediction interval
 # (month/season) made explicit via the datacube extension + sdm:* phenology fields.
@@ -10,10 +10,12 @@
 # dataset -> field mappings, the links between nodes, and the exact JSON layout of the published
 # catalog (key order, arrays on one line), which tests/testthat/stac_golden pins byte for byte.
 
-# version of the sdm extension msens writes. the catalog stays on 1.0.0 until it is migrated on
-# purpose; the identifier is read from the specification bundled with stacsdm4r
-SDM_EXT_VERSION <- "1.0.0"
-.sdm_ext_url <- function() stacsdm4r::sdm_extension(SDM_EXT_VERSION)
+# versions of the sdm extension msens can write, the default first: the released 1.1.0, and the
+# 1.0.0 the catalog was published in until msens 0.70.0 (still pinned byte for byte). every
+# builder takes `sdm_version`; the identifier is read from the specification bundled with stacsdm4r
+SDM_VERSIONS <- c("1.1.0", "1.0.0")
+.sdm_version <- function(sdm_version = SDM_VERSIONS) match.arg(sdm_version, SDM_VERSIONS)
+.sdm_ext_url <- function(sdm_version = SDM_VERSIONS) stacsdm4r::sdm_extension(.sdm_version(sdm_version))
 
 DATACUBE_EXT   <- "https://stac-extensions.github.io/datacube/v2.2.0/schema.json"
 TABLE_EXT      <- "https://stac-extensions.github.io/table/v1.2.0/schema.json"
@@ -151,21 +153,301 @@ SDM_BLOCK_ORDER <- paste0("sdm:", c(
 
 # the sdm: block from plain arguments (those of stacsdm4r::sdm_props(), NULL = absent).
 # sdm_props() names the fields and, with check = TRUE, checks them against the bundled JSON Schema
-# of SDM_EXT_VERSION; msens only puts the keys of `order` first. stac_build() passes
-# check = FALSE so that its gate reports an invalid block together with its file instead of
-# stopping at the first dataset.
-.sdm_block <- function(args, order = SDM_BLOCK_ORDER, check = TRUE) {
-  p <- do.call(stacsdm4r::sdm_props, c(args, list(version = SDM_EXT_VERSION, check = check)))
+# of `sdm_version`; msens only puts the keys of `order` first (the fields that came with 1.1.0,
+# sdm:areas and sdm:reviews, follow in the order of the specification's field table) and keeps
+# the arrays of an area on one line. stac_build() passes check = FALSE so that its gate reports
+# an invalid block together with its file instead of stopping at the first dataset.
+.sdm_block <- function(args, order = SDM_BLOCK_ORDER, check = TRUE, sdm_version = SDM_VERSIONS) {
+  p <- do.call(stacsdm4r::sdm_props, c(args, list(version = .sdm_version(sdm_version), check = check)))
+  if (!is.null(p[["sdm:areas"]])) p[["sdm:areas"]] <- lapply(p[["sdm:areas"]], function(a) {
+    a$roles <- I(unlist(a$roles))
+    if (!is.null(a$ids)) a$ids <- I(unlist(a$ids))
+    a
+  })
   p[c(intersect(order, names(p)), setdiff(names(p), order))]
 }
 
 # a Taxon Object through stacsdm4r::sdm_taxon() (schema check; whole-number authority ids as
 # integers; NULL members dropped), in the key order the caller gave
-.sdm_taxon <- function(taxon, check = TRUE) {
+.sdm_taxon <- function(taxon, check = TRUE, sdm_version = SDM_VERSIONS) {
   if (is.null(taxon)) return(NULL)
   stopifnot("`taxon` must be a named list" = is.list(taxon), !is.null(names(taxon)))
-  t <- do.call(stacsdm4r::sdm_taxon, c(taxon, list(version = SDM_EXT_VERSION, check = check)))
+  t <- do.call(stacsdm4r::sdm_taxon, c(taxon, list(version = .sdm_version(sdm_version), check = check)))
   t[intersect(names(taxon), names(t))]
+}
+
+# ---- sdm:areas and sdm:reviews (extension 1.1.0) -------------------------------------------
+
+# `scheme` of the mask layers msens knows, by dataset key (an open vocabulary: `iucn_range` is the
+# specification's own value, the others name the source as plainly). a key not listed gets none.
+MASK_SCHEMES <- c(
+  rng_iucn            = "iucn_range",
+  bl                  = "birdlife_range",
+  rng_fws             = "fws_range",
+  rng_turtle_swot_dps = "swot_dps_range",
+  ch_nmfs             = "critical_habitat",
+  ch_fws              = "critical_habitat",
+  ca_nmfs             = "core_area",
+  dps_nmfs            = "esa_listed_entity")
+
+# optional text columns of an areas table and of a reviews table
+AREA_COLS   <- c("title", "description", "scheme", "gazetteer", "asset", "href", "citation")
+REVIEW_COLS <- c("reviewer_name", "reviewer_id", "reviewer_affiliation", "comment", "version")
+
+# areas and reviews came with 1.1.0: a table handed over for 1.0.0 is a mistake, not something
+# to drop silently
+.sdm_needs_1_1 <- function(sdm_version, areas = NULL, reviews = NULL) {
+  stopifnot(
+    "`areas` and `reviews` need sdm_version = \"1.1.0\": sdm:areas and sdm:reviews came with that version" =
+      sdm_version != "1.0.0" || (is.null(areas) && is.null(reviews)))
+  invisible(TRUE)
+}
+
+# text column with blanks as NA
+.stac_text <- function(x) {
+  x <- trimws(as.character(x))
+  x[!is.na(x) & !nzchar(x)] <- NA_character_
+  x
+}
+
+# one cell that holds several values: a list cell as it is, text split at `;`
+.stac_split <- function(x) {
+  if (is.list(x))   x <- unlist(x)
+  if (is.factor(x)) x <- as.character(x)
+  x <- x[!is.na(x)]
+  if (is.character(x)) {
+    x <- trimws(unlist(strsplit(x, ";", fixed = TRUE)))
+    x <- x[nzchar(x)]
+  }
+  x
+}
+
+# identifiers of an area: whole numbers (also as text of digits) are integers, the rest strings
+.stac_ids <- function(x) {
+  x <- .stac_split(x)
+  if (!length(x)) return(NULL)
+  if (is.character(x) && !all(grepl("^[0-9]{1,9}$", x))) return(x)
+  x <- as.numeric(x)
+  stopifnot("the `ids` of an area must be strings or whole numbers" = all(x == round(x)))
+  if (all(abs(x) < .Machine$integer.max)) as.integer(x) else x
+}
+
+# an areas table in its canonical shape: ds_key, mdl_key (NA = the whole dataset), roles and ids
+# as list columns, every optional text column present (NA = absent); other columns are kept
+.stac_area_tbl <- function(areas) {
+  if (is.null(areas)) return(NULL)
+  stopifnot(
+    "`areas` must be a data frame"               = is.data.frame(areas),
+    "`areas` needs the columns ds_key and roles" = all(c("ds_key", "roles") %in% names(areas)))
+  a <- as.data.frame(areas, stringsAsFactors = FALSE)
+  n <- nrow(a)
+  for (k in setdiff(c("mdl_key", AREA_COLS), names(a))) a[[k]] <- rep(NA_character_, n)
+  for (k in c("ds_key", "mdl_key", AREA_COLS))          a[[k]] <- .stac_text(a[[k]])
+  a$roles <- I(lapply(seq_len(n), function(i) as.character(.stac_split(areas$roles[i]))))
+  a$ids   <- I(lapply(seq_len(n), function(i) if ("ids" %in% names(areas)) .stac_ids(areas$ids[i])))
+  stopifnot(
+    "every area needs a ds_key"         = !anyNA(a$ds_key),
+    "every area needs at least one role" = all(lengths(a$roles) > 0))
+  a
+}
+
+# a reviews table in its canonical shape: ds_key, mdl_key, the reviewer columns, date (text),
+# rating (integer), comment, version
+.stac_review_tbl <- function(reviews) {
+  if (is.null(reviews)) return(NULL)
+  stopifnot(
+    "`reviews` must be a data frame"              = is.data.frame(reviews),
+    "`reviews` needs the columns ds_key and date" = all(c("ds_key", "date") %in% names(reviews)),
+    "`reviews` needs reviewer_name, reviewer_id or reviewer_affiliation" =
+      any(c("reviewer_name", "reviewer_id", "reviewer_affiliation") %in% names(reviews)))
+  r <- as.data.frame(reviews, stringsAsFactors = FALSE)
+  n <- nrow(r)
+  for (k in setdiff(c("mdl_key", REVIEW_COLS), names(r))) r[[k]] <- rep(NA_character_, n)
+  for (k in c("ds_key", "mdl_key", REVIEW_COLS))          r[[k]] <- .stac_text(r[[k]])
+  r$date   <- if (inherits(r$date, c("Date", "POSIXt"))) format(r$date, "%Y-%m-%d") else .stac_text(r$date)
+  rating   <- if ("rating" %in% names(r)) r$rating else rep(NA_real_, n)
+  r$rating <- suppressWarnings(as.numeric(rating))
+  stopifnot(
+    # a rating that is not a number is refused, not dropped
+    "a rating must be a whole number from 1 to 5 (or empty)" = !any(is.na(r$rating) & !is.na(.stac_text(rating))),
+    "every review needs a ds_key" = !anyNA(r$ds_key),
+    # the day the review was made: never filled in with today's date
+    "every review needs a date"   = !anyNA(r$date))
+  r
+}
+
+# two canonical tables, one after the other (either may be NULL); NULL when no row is left
+.stac_rows <- function(a, b) {
+  x <- dplyr::bind_rows(a, b)
+  if (nrow(x)) x else NULL
+}
+
+# rows of a canonical table for one dataset: those that name no model and, with `mdl_key`, those
+# of that model
+.stac_rows_of <- function(x, ds_key, mdl_key = NULL) {
+  stopifnot(
+    "`ds_key` must be one dataset key" = is.character(ds_key) && length(ds_key) == 1 && !is.na(ds_key),
+    "`mdl_key` must be NULL or one model key" = is.null(mdl_key) || (is.character(mdl_key) && length(mdl_key) == 1))
+  x[which(x$ds_key == ds_key & (is.na(x$mdl_key) | x$mdl_key %in% mdl_key)), , drop = FALSE]
+}
+
+# one object per row, built by `make(i)`; an error names the table and the row and keeps its
+# class (stacsdm4r's `sdm_invalid`, `sdm_contact_detail`)
+.stac_objects <- function(x, what, make) {
+  if (!nrow(x)) return(NULL)
+  lapply(seq_len(nrow(x)), function(i) tryCatch(make(i), error = function(e) {
+    e$message <- sprintf("%s, row for ds_key '%s'%s: %s", what, x$ds_key[i],
+                         if (is.na(x$mdl_key[i])) "" else sprintf(" and mdl_key '%s'", x$mdl_key[i]), e$message)
+    stop(e)
+  }))
+}
+
+#' Area Objects (`sdm:areas`) of a dataset or a model, from a table of areas
+#'
+#' `sdm:areas` (extension 1.1.0) lists the areas that limited a model, so that a reader does not
+#' take "no value here" for "not suitable here". This turns the rows of a plain table into Area
+#' Objects with [stacsdm4r::sdm_area()]. It is how a workflow passes areas to [stac_build()] and
+#' to [stac_api_items_sql()]: msens writes on its own only the mask layers a release records
+#' ([stac_mask_areas()]).
+#'
+#' Columns of `areas`, one row per area:
+#' \describe{
+#'   \item{`ds_key`}{REQUIRED. The dataset whose models the area limited.}
+#'   \item{`mdl_key`}{The one model it limited. Missing (`NA`) = every model of the dataset: the
+#'     area is written on the dataset's Collection, on its model-surface Item and on each of its
+#'     per-model Items. A row that names a model is written on that model's Item only.}
+#'   \item{`roles`}{REQUIRED. `mask` (the surface is kept only inside the area), `background`
+#'     (background or pseudo-absence points were drawn inside it), or both as `"background;mask"`
+#'     (or a list column).}
+#'   \item{`title`, `description`}{Name of the area; how it was chosen or made.}
+#'   \item{`scheme`}{The set of areas it comes from: `iucn_range`, `worms_distribution`,
+#'     `fao_areas`, `marine_realms`, `eez`, `lme`, `meow`, `buffer`, `convex_hull`, or another
+#'     honest name (open vocabulary).}
+#'   \item{`gazetteer`, `ids`}{URL of a gazetteer and the identifiers of the areas in it,
+#'     `;`-separated (or a list column); whole numbers are written as numbers. Only for
+#'     identifiers that really resolve there.}
+#'   \item{`asset`, `href`}{Key of an asset with role `area` in the same document, or URL of the
+#'     geometry or of the dataset it was taken from.}
+#'   \item{`citation`}{Reference for the set of areas.}
+#' }
+#' A blank cell is an absent field. Other columns are ignored.
+#'
+#' @param areas data frame of areas (see the columns above), or `NULL`
+#' @param ds_key dataset key
+#' @param mdl_key `NULL` (default) for the areas of the whole dataset, or a model key to add that
+#'   model's own
+#' @return list of Area Objects in row order, or `NULL` when there is none
+#' @examples
+#' areas <- data.frame(
+#'   ds_key = "am", roles = "mask", scheme = "fao_areas", title = "FAO major fishing areas",
+#'   gazetteer = "https://example.org/places", ids = "fao:27;fao:34")
+#' stac_areas(areas, "am")
+#' @export
+#' @concept stac
+stac_areas <- function(areas, ds_key, mdl_key = NULL) {
+  a <- .stac_area_tbl(areas)
+  if (is.null(a)) return(NULL)
+  a <- .stac_rows_of(a, ds_key, mdl_key)
+  v <- function(k, i) if (is.na(a[[k]][i])) NULL else a[[k]][i]
+  .stac_objects(a, "areas", function(i) stacsdm4r::sdm_area(
+    roles = a$roles[[i]], title = v("title", i), description = v("description", i),
+    scheme = v("scheme", i), gazetteer = v("gazetteer", i), ids = a$ids[[i]], asset = v("asset", i),
+    href = v("href", i), citation = v("citation", i)))
+}
+
+#' Review Objects (`sdm:reviews`) of a dataset or a model, from a table of reviews
+#'
+#' `sdm:reviews` (extension 1.1.0) records that someone who knows the taxon or the region looked
+#' at a surface. This turns the rows of a plain table into Review Objects with
+#' [stacsdm4r::sdm_review()]. No release table records reviews, so every review comes through
+#' this table.
+#'
+#' Columns of `reviews`, one row per review:
+#' \describe{
+#'   \item{`ds_key`, `mdl_key`}{The dataset and, optionally, the one model reviewed; as in
+#'     [stac_areas()].}
+#'   \item{`reviewer_name`, `reviewer_id`, `reviewer_affiliation`}{Who reviewed; at least one per
+#'     row. `reviewer_id` is an `http(s)` URL: an ORCID iD, an OceanExpert profile, or a URL the
+#'     publisher issues. A STAC document is public: an `@` in any of the three (an email address)
+#'     is refused.}
+#'   \item{`date`}{REQUIRED. Day of the review, `YYYY-MM-DD` (text or `Date`). It is never
+#'     filled in.}
+#'   \item{`rating`}{Whole number from 1 (the surface does not match what the reviewer knows) to
+#'     5 (it does).}
+#'   \item{`comment`}{What the reviewer found.}
+#'   \item{`version`}{The release reviewed, e.g. `v11`: a review does not carry over to a new
+#'     run of the model.}
+#' }
+#'
+#' @param reviews data frame of reviews (see the columns above), or `NULL`
+#' @param ds_key dataset key
+#' @param mdl_key `NULL` (default) for the reviews of the whole dataset, or a model key to add
+#'   that model's own
+#' @return list of Review Objects in row order, or `NULL` when there is none
+#' @examples
+#' reviews <- data.frame(
+#'   ds_key = "am", reviewer_id = "https://example.org/reviewers/7", date = "2026-11-20",
+#'   rating = 4, comment = "Core range is right.", version = "v11")
+#' stac_reviews(reviews, "am")
+#' @export
+#' @concept stac
+stac_reviews <- function(reviews, ds_key, mdl_key = NULL) {
+  r <- .stac_review_tbl(reviews)
+  if (is.null(r)) return(NULL)
+  r <- .stac_rows_of(r, ds_key, mdl_key)
+  v <- function(k, i) if (is.na(r[[k]][i])) NULL else r[[k]][i]
+  .stac_objects(r, "reviews", function(i) stacsdm4r::sdm_review(
+    reviewer = stacsdm4r::sdm_reviewer(
+      name = v("reviewer_name", i), id = v("reviewer_id", i), affiliation = v("reviewer_affiliation", i)),
+    date = r$date[i], rating = v("rating", i), comment = v("comment", i), version = v("version", i)))
+}
+
+#' Mask areas of the merged dataset, from the `is_mask` flag of the `dataset` table
+#'
+#' The one constraint a release records about its models: `dataset.is_mask` flags the datasets
+#' (expert ranges, critical habitat) whose footprints mask the merged model. The merged surface
+#' of a taxon that has a surface in a mask layer is kept only inside the taxon's mask layers
+#' ([merge_sql()]: suitability beyond the expert range never enters the merged surface; how the
+#' mask layers of one taxon combine is the merge rule of the release). Each
+#' flagged dataset becomes one area with role `mask` of the merged dataset: `title` from its
+#' display name, `scheme` from its key where msens knows one (`rng_iucn` is `iucn_range`),
+#' `citation` from its citation, and `href` the dataset's own Collection in the catalog, where
+#' the per-taxon geometries are. No `gazetteer` or `ids`: the ranges are not entries of a
+#' gazetteer.
+#'
+#' @param datasets the `dataset` table (`ds_key`, `is_mask`, and where present `name_display`,
+#'   `name_short`, `citation`), in the order the areas are written
+#' @param cfg config from [stac_cfg()]
+#' @param ds_key key of the merged dataset the areas belong to (default `"ms_merge"`)
+#' @return an areas table for [stac_areas()] with the extra column `mask_ds_key` (the dataset
+#'   each area comes from), or `NULL` when the table has no `is_mask` column, no merged dataset
+#'   or no mask layer
+#' @export
+#' @concept stac
+stac_mask_areas <- function(datasets, cfg, ds_key = "ms_merge") {
+  stopifnot(
+    "`datasets` must be the dataset table (a data frame with ds_key)" = is.data.frame(datasets) && "ds_key" %in% names(datasets),
+    "`ds_key` must be one dataset key" = is.character(ds_key) && length(ds_key) == 1 && !is.na(ds_key))
+  if (!"is_mask" %in% names(datasets) || !ds_key %in% datasets$ds_key) return(NULL)
+  m <- datasets[which(as.logical(datasets$is_mask) & datasets$ds_key != ds_key), , drop = FALSE]
+  if (!nrow(m)) return(NULL)
+  col <- function(k) if (k %in% names(m)) .stac_text(m[[k]]) else rep(NA_character_, nrow(m))
+  title <- col("name_display")
+  title[is.na(title)] <- col("name_short")[is.na(title)]
+  title[is.na(title)] <- m$ds_key[is.na(title)]
+  .stac_area_tbl(data.frame(
+    ds_key      = ds_key,
+    mdl_key     = NA_character_,
+    roles       = "mask",
+    title       = title,
+    description = paste(
+      "Mask layer of the merged model (is_mask in the release's dataset table): the merged surface of a",
+      "taxon that has a surface in this dataset is kept only inside the taxon's mask layers."),
+    scheme      = unname(MASK_SCHEMES[m$ds_key]),
+    href        = paste0(cfg$stac_base, "/", cfg$version, "/", m$ds_key, "/collection.json"),
+    citation    = col("citation"),
+    mask_ds_key = m$ds_key,
+    stringsAsFactors = FALSE))
 }
 
 # ---- node builders ----------------------------------------------------------
@@ -174,23 +456,34 @@ SDM_BLOCK_ORDER <- paste0("sdm:", c(
 #'
 #' Maps one row of the `dataset` table to the fields of the `sdm` STAC extension. The block is
 #' assembled and checked by [stacsdm4r::sdm_props()] against the JSON Schema of the extension
-#' version msens writes (1.0.0), then returned in the key order the catalog has always used.
+#' version asked for, then returned in the key order the catalog has always used.
 #'
 #' @param ds one-row data.frame from the `dataset` table
 #' @param check `TRUE` (default) stops when the block is not valid against the extension's schema
-#'   (e.g. a `temporal_res` outside `static` / `monthly` / `seasonal`). `FALSE` returns the block
-#'   as mapped; [stac_build()] uses it so that its validation gate reports every invalid document
-#'   with its file.
+#'   (e.g. a `temporal_res` outside `static` / `monthly` / `seasonal`, or `annual`, which only
+#'   1.1.0 knows). `FALSE` returns the block as mapped; [stac_build()] uses it so that its
+#'   validation gate reports every invalid document with its file.
+#' @param sdm_version version of the `sdm` extension to write: `"1.1.0"` (default, the released
+#'   one) or `"1.0.0"` (the catalog as published until msens 0.70.0)
+#' @param areas,reviews optional tables of areas and of expert reviews (see [stac_areas()] and
+#'   [stac_reviews()]). The rows of this dataset that name no model are written as `sdm:areas` and
+#'   `sdm:reviews`. Only with `sdm_version = "1.1.0"`: the fields came with that version, and a
+#'   table given for `"1.0.0"` is an error.
 #' @return named list of core + optional sdm: fields
-#' @importFrom stacsdm4r sdm_extension sdm_props sdm_taxon sdm_validate
+#' @importFrom stacsdm4r sdm_area sdm_extension sdm_props sdm_review sdm_reviewer sdm_spatial_key
+#' @importFrom stacsdm4r sdm_taxon sdm_validate
+#' @importFrom dplyr bind_rows
 #' @export
 #' @concept stac
-stac_sdm_props <- function(ds, check = TRUE) {
+stac_sdm_props <- function(ds, check = TRUE, sdm_version = c("1.1.0", "1.0.0"), areas = NULL,
+                           reviews = NULL) {
+  sdm_version <- .sdm_version(sdm_version)
+  .sdm_needs_1_1(sdm_version, areas, reviews)
   rt  <- .sdm_response_type(ds$response_type)
   v   <- .sdm_value(rt)
   ti  <- ds$temporal_res %or% "static"
   env <- c(.iso(ds$date_env_beg) %or% NA, .iso(ds$date_env_end) %or% NA)
-  .sdm_block(check = check, args = list(
+  .sdm_block(check = check, sdm_version = sdm_version, args = list(
     response_type     = rt,
     method            = .sdm_method(ds$ds_key, ds$source_broad),
     source_authority  = ds$source_broad %or% "MarineSensitivity",
@@ -200,7 +493,9 @@ stac_sdm_props <- function(ds, check = TRUE) {
     climatological    = if (ti %in% c("monthly", "seasonal")) TRUE,
     method_detail     = if (identical(ds$ds_key, "ms_merge"))
       "max / multiplicative merge across contributing datasets",
-    env_datetime      = if (!all(is.na(env))) env))
+    env_datetime      = if (!all(is.na(env))) env,
+    areas             = stac_areas(areas, ds$ds_key),
+    reviews           = stac_reviews(reviews, ds$ds_key)))
 }
 
 #' Dataset Collection node
@@ -208,16 +503,18 @@ stac_sdm_props <- function(ds, check = TRUE) {
 #' @param ds one-row data.frame from the `dataset` table
 #' @param cfg config from [stac_cfg()]
 #' @param item_files file names of the Collection's Items, linked as `./<file>`
-#' @param check passed to [stac_sdm_props()]
+#' @param check,sdm_version,areas,reviews passed to [stac_sdm_props()]
 #' @return STAC Collection as a list
 #' @export
 #' @concept stac
-stac_dataset_collection <- function(ds, cfg, item_files = character(), check = TRUE) {
+stac_dataset_collection <- function(ds, cfg, item_files = character(), check = TRUE,
+                                    sdm_version = c("1.1.0", "1.0.0"), areas = NULL, reviews = NULL) {
+  sdm_version <- .sdm_version(sdm_version)
   obs_beg <- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (is.null(obs_beg)) obs_beg <- paste0(ds$year_pub %or% 2025, "-01-01T00:00:00Z")
   has_cite <- !is.null(ds$citation) && !is.na(ds$citation)
-  exts <- if (has_cite) c(VERSION_EXT, SCI_EXT, ITEM_ASSETS_EXT, .sdm_ext_url())
-          else          c(VERSION_EXT, ITEM_ASSETS_EXT, .sdm_ext_url())
+  exts <- if (has_cite) c(VERSION_EXT, SCI_EXT, ITEM_ASSETS_EXT, .sdm_ext_url(sdm_version))
+          else          c(VERSION_EXT, ITEM_ASSETS_EXT, .sdm_ext_url(sdm_version))
   node <- c(list(
     type           = "Collection",
     stac_version   = "1.0.0",
@@ -231,7 +528,7 @@ stac_dataset_collection <- function(ds, cfg, item_files = character(), check = T
       temporal = list(interval = list(I(c(obs_beg, obs_end %or% NA))))),
     version        = cfg$version,
     deprecated     = FALSE),
-    stac_sdm_props(ds, check = check),
+    stac_sdm_props(ds, check = check, sdm_version = sdm_version, areas = areas, reviews = reviews),
     list(
       item_assets = list(data = list(
         type  = "application/vnd.apache.parquet",
@@ -256,6 +553,14 @@ stac_dataset_collection <- function(ds, cfg, item_files = character(), check = T
 #' parameterized by `{mdl_seq}`. If the dataset has more than one prediction
 #' interval, a datacube temporal/season dimension enumerates them.
 #'
+#' The data asset is a table keyed by `cell_id`, with no geometry column. With
+#' `sdm_version = "1.1.0"` it says so in the fields that version added for such a table:
+#' `sdm:spatial_key` (`column` `cell_id`, `scheme` `grid`, `href` the release's `tables/cell.parquet`,
+#' which holds the centre and the attributes of every cell under the same `cell_id`) and
+#' `sdm:value_column` (`val`). With `"1.0.0"` it keeps the stand-in that version was published
+#' with, `table:primary_geometry` naming `cell_id`. The registry asset of a legacy release maps a
+#' model to its COG and holds no surface, so it carries neither.
+#'
 #' @param ds one-row data.frame from `dataset`
 #' @param cfg config from [stac_cfg()]
 #' @param time_periods character vector of distinct `model.time_period` for the dataset
@@ -271,19 +576,22 @@ stac_dataset_collection <- function(ds, cfg, item_files = character(), check = T
 #'   rather than a dead link. [stac_build()] sets it from the release's tables.
 #' @param cog_ex for a legacy release, the `cog_url` of a representative model (example links);
 #'   `NA` omits the links rather than inventing one.
-#' @param check passed to [stac_sdm_props()]
+#' @param check,sdm_version,areas,reviews passed to [stac_sdm_props()]
 #' @return STAC Item as a list
 #' @export
 #' @concept stac
 stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_character_,
                                  id_field = c("mdl_key", "mdl_seq"), cog_ex = NA_character_,
-                                 has_native_asset = FALSE, check = TRUE) {
-  id_field <- match.arg(id_field)
+                                 has_native_asset = FALSE, check = TRUE,
+                                 sdm_version = c("1.1.0", "1.0.0"), areas = NULL, reviews = NULL) {
+  id_field    <- match.arg(id_field)
+  sdm_version <- .sdm_version(sdm_version)
   if (id_field == "mdl_seq")
     return(.stac_model_cell_item_legacy(ds, cfg, cog_ex = cog_ex, has_native_asset = has_native_asset,
-                                        check = check))
+                                        check = check, sdm_version = sdm_version, areas = areas,
+                                        reviews = reviews))
   id     <- paste0("msens-", cfg$version, "-", ds$ds_key, "-model_cell")
-  props  <- stac_sdm_props(ds, check = check)
+  props  <- stac_sdm_props(ds, check = check, sdm_version = sdm_version, areas = areas, reviews = reviews)
   obs_beg<- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (!is.null(obs_beg) && !is.null(obs_end)) {
     props$datetime <- NULL; props$start_datetime <- obs_beg; props$end_datetime <- obs_end
@@ -295,7 +603,7 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
     "Per-taxon model surfaces stored as model_cell rows; served statically as ",
     "GeoParquet and dynamically via the DuckDB-SQL TiTiler endpoint.")
 
-  exts <- c(TABLE_EXT, WML_EXT, ALT_EXT, .sdm_ext_url())
+  exts <- c(TABLE_EXT, WML_EXT, ALT_EXT, .sdm_ext_url(sdm_version))
 
   # multi-interval -> datacube dimension (months or seasons)
   is_monthly  <- identical(ds$temporal_res, "monthly")
@@ -352,21 +660,29 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
     geometry        = list(type = "Polygon", coordinates = .bbox_poly(cfg$bbox)),
     properties      = props,
     assets          = c(list(
-      data = list(
-        href  = pq_href,
-        type  = "application/vnd.apache.parquet",
-        roles = I("data"),
-        title = "model_cell surfaces (partitioned GeoParquet; filter by mdl_key)",
-        `table:primary_geometry` = "cell_id",
-        `table:columns` = list(
+      data = c(
+        list(
+          href  = pq_href,
+          type  = "application/vnd.apache.parquet",
+          roles = I("data"),
+          title = "model_cell surfaces (partitioned GeoParquet; filter by mdl_key)"),
+        # 1.0.0 had no field for a table keyed by cell id: the key stood in as the geometry column
+        if (sdm_version == "1.0.0") list(`table:primary_geometry` = "cell_id"),
+        list(`table:columns` = list(
           list(name = "mdl_key", type = "string", description = "stable model id (FK model.mdl_key)"),
           list(name = "cell_id", type = "int32",  description = "grid cell id (FK cell.cell_id)"),
-          list(name = "val",     type = "double", description = "model value")),
-        alternate = list(duckdb_sql = list(
+          list(name = "val",     type = "double", description = "model value"))),
+        # 1.1.0 names the key and the value column of a table with no geometry
+        if (sdm_version != "1.0.0") list(
+          `sdm:spatial_key`  = stacsdm4r::sdm_spatial_key(
+            column = "cell_id", scheme = "grid",
+            href   = as.character(glue::glue("{cfg$atlas_base}/{cfg$version}/tables/cell.parquet"))),
+          `sdm:value_column` = "val"),
+        list(alternate = list(duckdb_sql = list(
           href = cfg$titiler_base,
           `alternate:name` = "Live DuckDB-SQL surface",
           roles = I("data"),
-          `sdm:sql_template` = sql_tmpl)))), native_stac),
+          `sdm:sql_template` = sql_tmpl))))), native_stac),
     links = list(
       list(rel = "root",       href = "../../catalog.json"),
       list(rel = "parent",     href = "../collection.json"),
@@ -401,9 +717,11 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
 # apps draw. The live v7 Item named a Parquet path and an SQL tile factory that no longer reflect
 # how a legacy release is served; a catalog that points at what is not there is worse than none.
 .stac_model_cell_item_legacy <- function(ds, cfg, cog_ex = NA_character_, has_native_asset = FALSE,
-                                         check = TRUE) {
+                                         check = TRUE, sdm_version = SDM_VERSIONS, areas = NULL,
+                                         reviews = NULL) {
+  sdm_version <- .sdm_version(sdm_version)
   id     <- paste0("msens-", cfg$version, "-", ds$ds_key, "-model_cell")
-  props  <- stac_sdm_props(ds, check = check)
+  props  <- stac_sdm_props(ds, check = check, sdm_version = sdm_version, areas = areas, reviews = reviews)
   obs_beg<- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (!is.null(obs_beg) && !is.null(obs_end)) {
     props$datetime <- NULL; props$start_datetime <- obs_beg; props$end_datetime <- obs_end
@@ -436,7 +754,7 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
   list(
     type            = "Feature",
     stac_version    = "1.0.0",
-    stac_extensions = I(c(TABLE_EXT, WML_EXT, .sdm_ext_url())),
+    stac_extensions = I(c(TABLE_EXT, WML_EXT, .sdm_ext_url(sdm_version))),
     id              = id,
     collection      = paste0("msens-", cfg$version, "-", ds$ds_key),
     bbox            = I(cfg$bbox),
@@ -477,23 +795,26 @@ stac_model_cell_item <- function(ds, cfg, time_periods = NULL, mdl_key_ex = NA_c
 #'   string, not a logical) and written in the key order given
 #' @param check `TRUE` (default) stops when the `sdm:` block or the taxon is not valid against
 #'   the extension's schema; `FALSE` keeps them as given (see [stac_sdm_props()])
+#' @param sdm_version version of the `sdm` extension to write (see [stac_sdm_props()])
 #' @return STAC Item as a list
 #' @export
 #' @concept stac
-stac_season_cog_item <- function(d_sp, cfg, taxon = NULL, check = TRUE) {
+stac_season_cog_item <- function(d_sp, cfg, taxon = NULL, check = TRUE,
+                                 sdm_version = c("1.1.0", "1.0.0")) {
+  sdm_version <- .sdm_version(sdm_version)
   ds_key  <- d_sp$ds_key[1]; sp_code <- d_sp$sp_code[1]
   seasons <- unique(d_sp$season)
   id      <- paste0("msens-", cfg$version, "-", ds_key, "-", sp_code)
   # this Item has always carried the block in the order of the specification's field table
   # (stacsdm4r's own), with the taxon after the datacube dimension
-  sdm     <- .sdm_block(check = check, order = character(), args = list(
+  sdm     <- .sdm_block(check = check, order = character(), sdm_version = sdm_version, args = list(
     response_type     = "density",
     value_unit        = "n_per_km2",
     method            = "density_surface_model",
     source_authority  = "NOAA NCCOS",
     temporal_interval = "seasonal",
     climatological    = TRUE,
-    taxon             = .sdm_taxon(taxon, check = check)))
+    taxon             = .sdm_taxon(taxon, check = check, sdm_version = sdm_version)))
   is_taxon <- names(sdm) == "sdm:taxon"
   props    <- c(
     list(
@@ -528,7 +849,7 @@ stac_season_cog_item <- function(d_sp, cfg, taxon = NULL, check = TRUE) {
   list(
     type            = "Feature",
     stac_version    = "1.0.0",
-    stac_extensions = I(c(RASTER_EXT, DATACUBE_EXT, .sdm_ext_url())),
+    stac_extensions = I(c(RASTER_EXT, DATACUBE_EXT, .sdm_ext_url(sdm_version))),
     id              = id,
     collection      = paste0("msens-", cfg$version, "-", ds_key),
     bbox            = I(c(-82, 24, -65, 45)),
@@ -724,9 +1045,23 @@ stac_catalog_alias_write <- function(alias, path) {
 #'   vector dataset Item links it (see [stac_model_cell_item()]). `NULL` (default) checks the connection
 #'   for a `native_asset` table. A legacy release's local database has none even when the pointer table is
 #'   published (v7, v7b since 2026-10-02): pass `TRUE` there and its Items link it beside `model_asset.parquet`.
+#' @param sdm_version version of the `sdm` extension the catalog is written in: `"1.1.0"` (default,
+#'   the released one) or `"1.0.0"` (the catalog as published until msens 0.70.0, byte for byte).
+#'   Under `"1.1.0"` every Item and dataset Collection names the 1.1.0 identifier, the keyed data
+#'   asset carries `sdm:spatial_key` and `sdm:value_column` (see [stac_model_cell_item()]), a
+#'   `temporal_res` of `annual` is valid, and `sdm:areas` / `sdm:reviews` are written.
+#' @param areas,reviews optional tables of the areas that limit a dataset's models and of expert
+#'   reviews, one row each (columns in [stac_areas()] and [stac_reviews()]); `NULL` writes none
+#'   but the mask layers below. The rows of a dataset that name no model (`mdl_key` missing) go on
+#'   its Collection and on its model-surface Item. Only with `sdm_version = "1.1.0"`.
+#'   What a release itself records is written without being asked: the datasets its `dataset`
+#'   table flags `is_mask` become the `mask` areas of the merged dataset `ms_merge`
+#'   ([stac_mask_areas()]). Nothing else in the release tables says where a model was limited
+#'   (no FAO areas, no WoRMS distributions, no regional patches), so any other area, and every
+#'   review, has to come through these two arguments.
 #' @param validate the validation gate. Every Item and Collection that uses the `sdm` extension is
 #'   validated, as the JSON text about to be written, with [stacsdm4r::sdm_validate()] against the
-#'   schema of the extension version msens writes (1.0.0, bundled with `stacsdm4r`: no network).
+#'   schema of `sdm_version` (bundled with `stacsdm4r`: no network).
 #'   `"error"` (default) stops with one line per problem (file, JSON pointer, message) and writes
 #'   NOTHING; `"warn"` gives the same summary as a warning and writes the catalog anyway. The root
 #'   Catalog and the version Collection carry no `sdm:` field and do not declare the extension:
@@ -740,8 +1075,11 @@ stac_catalog_alias_write <- function(alias, path) {
 #' @concept stac
 stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
                        nc_csv = NULL, con = NULL, model_asset = NULL, has_native_asset = NULL,
-                       validate = c("error", "warn")) {
-  validate <- match.arg(validate)
+                       validate = c("error", "warn"), sdm_version = c("1.1.0", "1.0.0"),
+                       areas = NULL, reviews = NULL) {
+  validate    <- match.arg(validate)
+  sdm_version <- .sdm_version(sdm_version)
+  .sdm_needs_1_1(sdm_version, areas, reviews)
   if (is.null(cfg))     cfg     <- stac_cfg(version)
   if (is.null(dir_out)) dir_out <- file.path(tempdir(), paste0("stac_", version))
   close_con <- FALSE
@@ -749,6 +1087,10 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
   on.exit(if (close_con) DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   datasets <- DBI::dbGetQuery(con, "SELECT * FROM dataset ORDER BY sort_order, ds_key")
+
+  # sdm:areas (1.1.0): the mask layers the release records, then what the caller supplies
+  if (sdm_version != "1.0.0")
+    areas <- .stac_rows(stac_mask_areas(datasets, cfg), .stac_area_tbl(areas))
 
   # NCCOS seasonal source keys (from csv; not in the DuckDB in v7)
   d_nc <- NULL; nc_keys <- character()
@@ -786,17 +1128,20 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
         "SELECT mdl_key FROM model WHERE ds_key = '{ds$ds_key}' LIMIT 1"))$mdl_key
       item  <- stac_model_cell_item(ds, cfg, time_periods = tps,
                                     mdl_key_ex = if (length(mk_ex)) mk_ex[1] else NA_character_,
-                                    has_native_asset = has_native_asset, check = FALSE)
+                                    has_native_asset = has_native_asset, check = FALSE,
+                                    sdm_version = sdm_version, areas = areas, reviews = reviews)
     } else {
       cog_ex <- if (is.data.frame(model_asset) && all(c("ds_key", "cog_url") %in% names(model_asset)))
         utils::head(model_asset$cog_url[model_asset$ds_key == ds$ds_key &
                                           !is.na(model_asset$cog_url)], 1) else character()
       item  <- stac_model_cell_item(ds, cfg, time_periods = tps, id_field = "mdl_seq",
                                     cog_ex = if (length(cog_ex)) cog_ex else NA_character_,
-                                    has_native_asset = has_native_asset, check = FALSE)
+                                    has_native_asset = has_native_asset, check = FALSE,
+                                    sdm_version = sdm_version, areas = areas, reviews = reviews)
     }
     item_f <- paste0(item$id, ".json")
-    add(stac_dataset_collection(ds, cfg, item_files = item_f, check = FALSE), dir_ds, "collection.json")
+    add(stac_dataset_collection(ds, cfg, item_files = item_f, check = FALSE, sdm_version = sdm_version,
+                                areas = areas, reviews = reviews), dir_ds, "collection.json")
     add(item, dir_ds, item_f)
   }
 
@@ -813,14 +1158,15 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
       date_env_beg = NA, date_env_end = NA, citation = NA, name_short = k,
       stringsAsFactors = FALSE)
     items   <- lapply(unique(d_k$sp_code), function(sp)
-      stac_season_cog_item(d_k[d_k$sp_code == sp, ], cfg, check = FALSE))
+      stac_season_cog_item(d_k[d_k$sp_code == sp, ], cfg, check = FALSE, sdm_version = sdm_version))
     item_fs <- vapply(items, function(it) paste0(it$id, ".json"), character(1))
-    add(stac_dataset_collection(ds_stub, cfg, item_files = item_fs, check = FALSE), dir_ds, "collection.json")
+    add(stac_dataset_collection(ds_stub, cfg, item_files = item_fs, check = FALSE, sdm_version = sdm_version,
+                                areas = areas, reviews = reviews), dir_ds, "collection.json")
     for (it in items) add(it, dir_ds, paste0(it$id, ".json"))
   }
 
   # the gate: stop (nothing written) or warn (written anyway)
-  .stac_gate(docs, validate)
+  .stac_gate(docs, validate, sdm_version = sdm_version)
   for (f in names(docs)) .stac_write_json(docs[[f]], file.path(dir_out, f))
 
   message(glue::glue("STAC catalog written: {file.path(dir_out, 'catalog.json')}"))
@@ -834,9 +1180,9 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
 # JSON texts, named by file; sdm_validate() checks each text as it is written. a document that
 # is not an SDM document (the root Catalog, the version Collection) comes back `applicable =
 # FALSE` with `ok = NA` and is skipped. one that uses the extension but was validated against
-# another version than SDM_EXT_VERSION, or names none, is held to the version msens writes.
-.stac_validate <- function(docs) {
-  key <- paste0("sdm-", SDM_EXT_VERSION)
+# another version than `sdm_version`, or names none, is held to the version being written.
+.stac_validate <- function(docs, sdm_version = SDM_VERSIONS) {
+  key <- paste0("sdm-", .sdm_version(sdm_version))
   out <- lapply(names(docs), function(f) {
     v <- stacsdm4r::sdm_validate(docs[[f]], advice = FALSE)
     if (!isTRUE(v$applicable)) return(NULL)
@@ -851,15 +1197,16 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
 
 # stop or warn with a readable summary of what .stac_validate() found; returns the problems,
 # invisibly
-.stac_gate <- function(docs, validate = c("error", "warn")) {
-  validate <- match.arg(validate)
-  errors   <- .stac_validate(docs)
+.stac_gate <- function(docs, validate = c("error", "warn"), sdm_version = SDM_VERSIONS) {
+  validate    <- match.arg(validate)
+  sdm_version <- .sdm_version(sdm_version)
+  errors      <- .stac_validate(docs, sdm_version)
   if (!nrow(errors)) return(invisible(errors))
   ptr  <- ifelse(nzchar(errors$pointer), errors$pointer, "(document)")
   rows <- paste0("  ", format(errors$file), "  ", format(ptr), "  ", errors$message)
   msg  <- paste0(
     length(unique(errors$file)), " of ", length(docs), " STAC documents are not valid against the sdm ",
-    "extension ", SDM_EXT_VERSION, " (file, JSON pointer, message):\n", paste(rows, collapse = "\n"), "\n",
+    "extension ", sdm_version, " (file, JSON pointer, message):\n", paste(rows, collapse = "\n"), "\n",
     if (validate == "error") "Nothing was written. Fix the source, or pass validate = \"warn\" to write the catalog anyway."
     else                     "The catalog is written anyway (validate = \"warn\").")
   cnd <- structure(

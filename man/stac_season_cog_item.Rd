@@ -4,7 +4,13 @@
 \alias{stac_season_cog_item}
 \title{Seasonal per-species Item from the NCCOS season-COG metadata}
 \usage{
-stac_season_cog_item(d_sp, cfg, taxon = NULL, check = TRUE)
+stac_season_cog_item(
+  d_sp,
+  cfg,
+  taxon = NULL,
+  check = TRUE,
+  sdm_version = c("1.1.0", "1.0.0")
+)
 }
 \arguments{
 \item{d_sp}{rows of \code{nc_models.csv} for one (ds_key, sp_code)}
@@ -17,6 +23,8 @@ string, not a logical) and written in the key order given}
 
 \item{check}{\code{TRUE} (default) stops when the \verb{sdm:} block or the taxon is not valid against
 the extension's schema; \code{FALSE} keeps them as given (see \code{\link[=stac_sdm_props]{stac_sdm_props()}})}
+
+\item{sdm_version}{version of the \code{sdm} extension to write (see \code{\link[=stac_sdm_props]{stac_sdm_props()}})}
 }
 \value{
 STAC Item as a list

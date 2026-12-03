@@ -242,13 +242,18 @@ export(species_for_cells)
 export(species_for_zone)
 export(sphere_centroid)
 export(spp_db_con)
+export(stac_api_items)
+export(stac_api_items_sql)
+export(stac_areas)
 export(stac_build)
 export(stac_catalog_alias)
 export(stac_catalog_alias_write)
 export(stac_catalog_register)
 export(stac_cfg)
 export(stac_dataset_collection)
+export(stac_mask_areas)
 export(stac_model_cell_item)
+export(stac_reviews)
 export(stac_root_catalog)
 export(stac_sdm_props)
 export(stac_season_cog_item)
@@ -465,8 +470,12 @@ importFrom(sf,
   st_zm
 )
 importFrom(stacsdm4r,
+  sdm_area,
   sdm_extension,
   sdm_props,
+  sdm_review,
+  sdm_reviewer,
+  sdm_spatial_key,
   sdm_taxon,
   sdm_validate
 )

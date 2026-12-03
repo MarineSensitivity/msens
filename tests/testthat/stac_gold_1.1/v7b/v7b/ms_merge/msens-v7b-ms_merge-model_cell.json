@@ -1,0 +1,124 @@
+{
+  "type": "Feature",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/table/v1.2.0/schema.json", "https://stac-extensions.github.io/web-map-links/v1.2.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v7b-ms_merge-model_cell",
+  "collection": "msens-v7b-ms_merge",
+  "bbox": [-180, -18, 180, 75],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -18],
+        [180, -18],
+        [180, 75],
+        [-180, 75],
+        [-180, -18]
+      ]
+    ]
+  },
+  "properties": {
+    "sdm:response_type": "suitability",
+    "sdm:method": "derived_merge",
+    "sdm:source_authority": "MarineSensitivity",
+    "sdm:temporal_interval": "static",
+    "sdm:value_unit": "percent",
+    "sdm:value_range": [0, 100],
+    "sdm:method_detail": "max / multiplicative merge across contributing datasets",
+    "sdm:areas": [
+      {
+        "roles": ["mask"],
+        "title": "IUCN ranges",
+        "description": "Mask layer of the merged model (is_mask in the release's dataset table): the merged surface of a taxon that has a surface in this dataset is kept only inside the taxon's mask layers.",
+        "scheme": "iucn_range",
+        "href": "https://file.marinesensitivity.org/stac/v7b/rng_iucn/collection.json"
+      },
+      {
+        "roles": ["mask"],
+        "title": "BirdLife ranges",
+        "description": "Mask layer of the merged model (is_mask in the release's dataset table): the merged surface of a taxon that has a surface in this dataset is kept only inside the taxon's mask layers.",
+        "scheme": "birdlife_range",
+        "href": "https://file.marinesensitivity.org/stac/v7b/bl/collection.json"
+      }
+    ],
+    "datetime": "2026-01-01T00:00:00Z",
+    "title": "Merged models surfaces, v7b",
+    "description": "Per-model surfaces on the regional 0.05-degree grid, each published as one content-addressed Cloud-Optimized GeoTIFF. `model_asset.parquet` maps a model id (`mdl_seq`) to its COG."
+  },
+  "assets": {
+    "data": {
+      "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v7b/tables/model_asset.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "model registry: one content-addressed COG per model (filter by ds_key / mdl_seq)",
+      "table:columns": [
+        {
+          "name": "mdl_seq",
+          "type": "int32",
+          "description": "model id (FK model.mdl_seq)"
+        },
+        {
+          "name": "ds_key",
+          "type": "string",
+          "description": "source dataset"
+        },
+        {
+          "name": "n_cells",
+          "type": "double",
+          "description": "cells carrying a value"
+        },
+        {
+          "name": "content_hash",
+          "type": "string",
+          "description": "hash of the surface AND its encoding"
+        },
+        {
+          "name": "cog_url",
+          "type": "string",
+          "description": "the model's COG; render with titiler /cog"
+        },
+        {
+          "name": "grid_id",
+          "type": "string",
+          "description": "the grid its cell_id indexes"
+        }
+      ]
+    },
+    "tables": {
+      "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v7b/tables/",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "release tables (Parquet): model, taxon, taxon_model, dataset, cell, cell_metric, zone, zone_cell, zone_metric, zone_taxon"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "collection",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "xyz",
+      "href": "https://titiler-v8.marinesensitivity.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}.png?url=https%3A%2F%2Fx.org%2Fmarine-atlas%2Fcog%2Fusa05%2Ffea392a9c090b6cf.tif&colormap_name=spectral_r&rescale=1,100",
+      "type": "image/png",
+      "title": "Rendered raster tiles via titiler /cog (a representative model; swap url= per mdl_seq)"
+    },
+    {
+      "rel": "tilejson",
+      "type": "application/json",
+      "href": "https://titiler-v8.marinesensitivity.org/cog/WebMercatorQuad/tilejson.json?url=https%3A%2F%2Fx.org%2Fmarine-atlas%2Fcog%2Fusa05%2Ffea392a9c090b6cf.tif&colormap_name=spectral_r&rescale=1,100",
+      "title": "TileJSON for the same COG"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v7b/ms_merge/msens-v7b-ms_merge-model_cell.json"
+    }
+  ]
+}

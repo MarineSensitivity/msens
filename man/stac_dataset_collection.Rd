@@ -4,7 +4,15 @@
 \alias{stac_dataset_collection}
 \title{Dataset Collection node}
 \usage{
-stac_dataset_collection(ds, cfg, item_files = character(), check = TRUE)
+stac_dataset_collection(
+  ds,
+  cfg,
+  item_files = character(),
+  check = TRUE,
+  sdm_version = c("1.1.0", "1.0.0"),
+  areas = NULL,
+  reviews = NULL
+)
 }
 \arguments{
 \item{ds}{one-row data.frame from the \code{dataset} table}
@@ -13,7 +21,7 @@ stac_dataset_collection(ds, cfg, item_files = character(), check = TRUE)
 
 \item{item_files}{file names of the Collection's Items, linked as \verb{./<file>}}
 
-\item{check}{passed to \code{\link[=stac_sdm_props]{stac_sdm_props()}}}
+\item{check, sdm_version, areas, reviews}{passed to \code{\link[=stac_sdm_props]{stac_sdm_props()}}}
 }
 \value{
 STAC Collection as a list

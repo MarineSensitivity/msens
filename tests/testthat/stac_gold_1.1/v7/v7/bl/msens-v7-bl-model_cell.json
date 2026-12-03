@@ -1,0 +1,95 @@
+{
+  "type": "Feature",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/table/v1.2.0/schema.json", "https://stac-extensions.github.io/web-map-links/v1.2.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v7-bl-model_cell",
+  "collection": "msens-v7-bl",
+  "bbox": [-180, -18, 180, 75],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -18],
+        [180, -18],
+        [180, 75],
+        [-180, 75],
+        [-180, -18]
+      ]
+    ]
+  },
+  "properties": {
+    "sdm:response_type": "range",
+    "sdm:method": "expert_range_polygon",
+    "sdm:source_authority": "BirdLife",
+    "sdm:temporal_interval": "static",
+    "sdm:value_unit": "unitless",
+    "sdm:value_range": [0, 1],
+    "datetime": "2024-01-01T00:00:00Z",
+    "title": "BirdLife ranges surfaces, v7",
+    "description": "Per-model surfaces on the regional 0.05-degree grid, each published as one content-addressed Cloud-Optimized GeoTIFF. `model_asset.parquet` maps a model id (`mdl_seq`) to its COG."
+  },
+  "assets": {
+    "data": {
+      "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v7/tables/model_asset.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "model registry: one content-addressed COG per model (filter by ds_key / mdl_seq)",
+      "table:columns": [
+        {
+          "name": "mdl_seq",
+          "type": "int32",
+          "description": "model id (FK model.mdl_seq)"
+        },
+        {
+          "name": "ds_key",
+          "type": "string",
+          "description": "source dataset"
+        },
+        {
+          "name": "n_cells",
+          "type": "double",
+          "description": "cells carrying a value"
+        },
+        {
+          "name": "content_hash",
+          "type": "string",
+          "description": "hash of the surface AND its encoding"
+        },
+        {
+          "name": "cog_url",
+          "type": "string",
+          "description": "the model's COG; render with titiler /cog"
+        },
+        {
+          "name": "grid_id",
+          "type": "string",
+          "description": "the grid its cell_id indexes"
+        }
+      ]
+    },
+    "tables": {
+      "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v7/tables/",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "release tables (Parquet): model, taxon, taxon_model, dataset, cell, cell_metric, zone, zone_cell, zone_metric, zone_taxon"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "collection",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v7/bl/msens-v7-bl-model_cell.json"
+    }
+  ]
+}
