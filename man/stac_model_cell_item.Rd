@@ -11,7 +11,11 @@ stac_model_cell_item(
   mdl_key_ex = NA_character_,
   id_field = c("mdl_key", "mdl_seq"),
   cog_ex = NA_character_,
-  has_native_asset = FALSE
+  has_native_asset = FALSE,
+  check = TRUE,
+  sdm_version = c("1.1.0", "1.0.0"),
+  areas = NULL,
+  reviews = NULL
 )
 }
 \arguments{
@@ -36,6 +40,8 @@ links go through titiler's stock \verb{/cog}.}
 table of per-model COG / PMTiles files in the content-addressed store); a raster or vector dataset
 then gets one \code{native_asset} asset linking it. \code{FALSE} (default) emits no per-model file asset
 rather than a dead link. \code{\link[=stac_build]{stac_build()}} sets it from the release's tables.}
+
+\item{check, sdm_version, areas, reviews}{passed to \code{\link[=stac_sdm_props]{stac_sdm_props()}}}
 }
 \value{
 STAC Item as a list
@@ -45,5 +51,14 @@ Describes the dataset's per-taxon surfaces as a static GeoParquet asset plus
 the live DuckDB-SQL TiTiler endpoint (as a web-map link + an alternate asset),
 parameterized by \code{{mdl_seq}}. If the dataset has more than one prediction
 interval, a datacube temporal/season dimension enumerates them.
+}
+\details{
+The data asset is a table keyed by \code{cell_id}, with no geometry column. With
+\code{sdm_version = "1.1.0"} it says so in the fields that version added for such a table:
+\code{sdm:spatial_key} (\code{column} \code{cell_id}, \code{scheme} \code{grid}, \code{href} the release's \code{tables/cell.parquet},
+which holds the centre and the attributes of every cell under the same \code{cell_id}) and
+\code{sdm:value_column} (\code{val}). With \code{"1.0.0"} it keeps the stand-in that version was published
+with, \code{table:primary_geometry} naming \code{cell_id}. The registry asset of a legacy release maps a
+model to its COG and holds no surface, so it carries neither.
 }
 \concept{stac}

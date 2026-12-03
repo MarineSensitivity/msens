@@ -1,0 +1,162 @@
+{
+  "type": "Feature",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/table/v1.2.0/schema.json", "https://stac-extensions.github.io/web-map-links/v1.2.0/schema.json", "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v11-am-model_cell",
+  "collection": "msens-v11-am",
+  "bbox": [-180, -18, 180, 75],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -18],
+        [180, -18],
+        [180, 75],
+        [-180, 75],
+        [-180, -18]
+      ]
+    ]
+  },
+  "properties": {
+    "sdm:response_type": "suitability",
+    "sdm:method": "env_envelope",
+    "sdm:source_authority": "AquaMaps",
+    "sdm:temporal_interval": "static",
+    "sdm:value_unit": "percent",
+    "sdm:value_range": [0, 100],
+    "sdm:env_datetime": ["2000-01-01T00:00:00Z", "2014-12-31T00:00:00Z"],
+    "sdm:areas": [
+      {
+        "roles": ["mask"],
+        "title": "FAO major fishing areas of the species",
+        "scheme": "fao_areas",
+        "gazetteer": "https://example.org/places",
+        "ids": [27, 34],
+        "citation": "FAO (2020) Major fishing areas. https://example.org/fao"
+      }
+    ],
+    "sdm:reviews": [
+      {
+        "reviewer": {
+          "id": "https://example.org/reviewers/7",
+          "affiliation": "Example Institute"
+        },
+        "date": "2026-11-20",
+        "rating": 4,
+        "comment": "Core range is right.",
+        "version": "v11"
+      }
+    ],
+    "start_datetime": "2000-01-01T00:00:00Z",
+    "end_datetime": "2014-12-31T00:00:00Z",
+    "title": "AquaMaps surfaces, v11",
+    "description": "Per-taxon model surfaces stored as model_cell rows; served statically as GeoParquet and dynamically via the DuckDB-SQL TiTiler endpoint."
+  },
+  "assets": {
+    "data": {
+      "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v11/dist_merged/",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "model_cell surfaces (partitioned GeoParquet; filter by mdl_key)",
+      "table:columns": [
+        {
+          "name": "mdl_key",
+          "type": "string",
+          "description": "stable model id (FK model.mdl_key)"
+        },
+        {
+          "name": "cell_id",
+          "type": "int32",
+          "description": "grid cell id (FK cell.cell_id)"
+        },
+        {
+          "name": "val",
+          "type": "double",
+          "description": "model value"
+        }
+      ],
+      "sdm:spatial_key": {
+        "column": "cell_id",
+        "scheme": "grid",
+        "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v11/tables/cell.parquet"
+      },
+      "sdm:value_column": "val",
+      "alternate": {
+        "duckdb_sql": {
+          "href": "https://titiler.marinesensitivity.org/msens",
+          "alternate:name": "Live DuckDB-SQL surface",
+          "roles": ["data"],
+          "sdm:sql_template": "SELECT cell_id, val AS value FROM model_cell WHERE mdl_key = '{mdl_key}'"
+        }
+      }
+    },
+    "native_asset": {
+      "href": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/v11/tables/native_asset.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["metadata", "index"],
+      "title": "Per-model distribution files for this release (pointer table; filter by ds_key = 'am'; asset_url is a COG or PMTiles in the content-addressed store)",
+      "table:columns": [
+        {
+          "name": "mdl_key",
+          "type": "string",
+          "description": "model id: model.mdl_key from v8; model.mdl_seq as text before"
+        },
+        {
+          "name": "ds_key",
+          "type": "string",
+          "description": "source dataset"
+        },
+        {
+          "name": "asset_type",
+          "type": "string",
+          "description": "cog or pmtiles"
+        },
+        {
+          "name": "representation",
+          "type": "string",
+          "description": "native = the source's own resolution; model = the surface on the analysis grid"
+        },
+        {
+          "name": "asset_url",
+          "type": "string",
+          "description": "absolute URL of the file in the content-addressed store"
+        },
+        {
+          "name": "content_hash",
+          "type": "string",
+          "description": "hash of the file's surface and encoding"
+        }
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "collection",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "xyz",
+      "href": "https://titiler.marinesensitivity.org/msens/tiles/{z}/{x}/{y}.png?sql=U0VMRUNUIGNlbGxfaWQsIHZhbCBBUyB2YWx1ZSBGUk9NIG1vZGVsX2NlbGwgV0hFUkUgbWRsX2tleSA9ICdhbXxGaXMtMSc&colormap=spectral_r&rescale=0,100",
+      "type": "image/png",
+      "title": "Rendered raster tiles via TiTiler (DuckDB SQL); re-bake sql= per mdl_key"
+    },
+    {
+      "rel": "tilejson",
+      "href": "https://titiler.marinesensitivity.org/msens/tilejson.json?sql=U0VMRUNUIGNlbGxfaWQsIHZhbCBBUyB2YWx1ZSBGUk9NIG1vZGVsX2NlbGwgV0hFUkUgbWRsX2tleSA9ICdhbXxGaXMtMSc&colormap=spectral_r&rescale=0,100",
+      "type": "application/json",
+      "title": "TileJSON for the DuckDB-SQL surface"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v11/am/msens-v11-am-model_cell.json"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "type": "Collection",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/version/v1.2.0/schema.json", "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v11-nc_atl_birds_dens",
+  "title": "NCCOS seabird density (nc_atl_birds_dens)",
+  "description": "NCCOS seasonal seabird relative-density surfaces (season-named COGs).",
+  "license": "CC-BY-4.0",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [-180, -18, 180, 75]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        ["2021-01-01T00:00:00Z", null]
+      ]
+    }
+  },
+  "version": "v11",
+  "deprecated": false,
+  "sdm:response_type": "density",
+  "sdm:method": "density_surface_model",
+  "sdm:source_authority": "NOAA NCCOS",
+  "sdm:temporal_interval": "seasonal",
+  "sdm:value_unit": "n_per_km2",
+  "sdm:climatological": true,
+  "item_assets": {
+    "data": {
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "Per-taxon surfaces (GeoParquet of model_cell rows)"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v11/nc_atl_birds_dens/collection.json"
+    },
+    {
+      "rel": "item",
+      "href": "./msens-v11-nc_atl_birds_dens-COEI.json"
+    },
+    {
+      "rel": "item",
+      "href": "./msens-v11-nc_atl_birds_dens-NOGA.json"
+    }
+  ]
+}

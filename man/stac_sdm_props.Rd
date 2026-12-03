@@ -4,15 +4,36 @@
 \alias{stac_sdm_props}
 \title{Build the SDM properties block shared by Collections and Items}
 \usage{
-stac_sdm_props(ds)
+stac_sdm_props(
+  ds,
+  check = TRUE,
+  sdm_version = c("1.1.0", "1.0.0"),
+  areas = NULL,
+  reviews = NULL
+)
 }
 \arguments{
 \item{ds}{one-row data.frame from the \code{dataset} table}
+
+\item{check}{\code{TRUE} (default) stops when the block is not valid against the extension's schema
+(e.g. a \code{temporal_res} outside \code{static} / \code{monthly} / \code{seasonal}, or \code{annual}, which only
+1.1.0 knows). \code{FALSE} returns the block as mapped; \code{\link[=stac_build]{stac_build()}} uses it so that its
+validation gate reports every invalid document with its file.}
+
+\item{sdm_version}{version of the \code{sdm} extension to write: \code{"1.1.0"} (default, the released
+one) or \code{"1.0.0"} (the catalog as published until msens 0.72.0)}
+
+\item{areas, reviews}{optional tables of areas and of expert reviews (see \code{\link[=stac_areas]{stac_areas()}} and
+\code{\link[=stac_reviews]{stac_reviews()}}). The rows of this dataset that name no model are written as \code{sdm:areas} and
+\code{sdm:reviews}. Only with \code{sdm_version = "1.1.0"}: the fields came with that version, and a
+table given for \code{"1.0.0"} is an error.}
 }
 \value{
 named list of core + optional sdm: fields
 }
 \description{
-Build the SDM properties block shared by Collections and Items
+Maps one row of the \code{dataset} table to the fields of the \code{sdm} STAC extension. The block is
+assembled and checked by \code{\link[stacsdm4r:sdm_props]{stacsdm4r::sdm_props()}} against the JSON Schema of the extension
+version asked for, then returned in the key order the catalog has always used.
 }
 \concept{stac}

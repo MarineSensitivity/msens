@@ -1,0 +1,52 @@
+{
+  "type": "Collection",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/version/v1.2.0/schema.json", "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v11-og",
+  "title": "Occurrences",
+  "description": "Occurrence grids",
+  "license": "CC-BY-4.0",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [-180, -18, 180, 75]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        ["2025-01-01T00:00:00Z", null]
+      ]
+    }
+  },
+  "version": "v11",
+  "deprecated": false,
+  "sdm:response_type": "occurrence",
+  "sdm:method": "expert_range_polygon",
+  "sdm:source_authority": "OBIS/GBIF",
+  "sdm:temporal_interval": "static",
+  "item_assets": {
+    "data": {
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "Per-taxon surfaces (GeoParquet of model_cell rows)"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v11/og/collection.json"
+    },
+    {
+      "rel": "item",
+      "href": "./msens-v11-og-model_cell.json"
+    }
+  ]
+}

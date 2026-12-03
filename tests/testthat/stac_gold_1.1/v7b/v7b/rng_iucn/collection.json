@@ -1,0 +1,54 @@
+{
+  "type": "Collection",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/version/v1.2.0/schema.json", "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v7b-rng_iucn",
+  "title": "IUCN ranges",
+  "description": "ranges",
+  "license": "CC-BY-4.0",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [-180, -18, 180, 75]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        ["2025-01-01T00:00:00Z", null]
+      ]
+    }
+  },
+  "version": "v7b",
+  "deprecated": false,
+  "sdm:response_type": "range",
+  "sdm:method": "expert_range_polygon",
+  "sdm:source_authority": "IUCN",
+  "sdm:temporal_interval": "static",
+  "sdm:value_unit": "unitless",
+  "sdm:value_range": [0, 1],
+  "item_assets": {
+    "data": {
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "Per-taxon surfaces (GeoParquet of model_cell rows)"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v7b/rng_iucn/collection.json"
+    },
+    {
+      "rel": "item",
+      "href": "./msens-v7b-rng_iucn-model_cell.json"
+    }
+  ]
+}

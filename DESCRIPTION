@@ -1,7 +1,7 @@
 Package: msens
 Type: Package
-Title: R library of functions for mapping marine sensitivities, sponsored by BOEM
-Version: 0.70.0
+Title: R library of functions for mapping marine sensitivities, sponsored by MMA (formerly BOEM)
+Version: 0.72.0
 URL: https://github.com/MarineSensitivity/msens, http://marinesensitivity.org/msens
 BugReports: https://github.com/MarineSensitivity/msens/issues
 Authors@R: 
@@ -48,6 +48,7 @@ Imports:
     rnaturalearth,
     scales,
     sf,
+    stacsdm4r (>= 0.2.0),
     stats,
     utils,
     terra,
@@ -70,7 +71,8 @@ Suggests:
     viridisLite,
     withr
 Remotes:
-    bbest/mapgl@484e869f93af01bf396cbba7f074f0a3c53eba6d
+    bbest/mapgl@484e869f93af01bf396cbba7f074f0a3c53eba6d,
+    oceanmetrics/stacsdm4r
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/Needs/website: rmarkdown

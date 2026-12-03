@@ -1,0 +1,21 @@
+{
+  "type": "Catalog",
+  "stac_version": "1.0.0",
+  "id": "marinesensitivity",
+  "title": "MarineSensitivity STAC Catalog",
+  "description": "Discovery + provenance catalog for MarineSensitivity species distribution model products, using the sdm STAC extension.",
+  "links": [
+    {
+      "rel": "root",
+      "href": "./catalog.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/catalog.json"
+    },
+    {
+      "rel": "child",
+      "href": "./v11/collection.json"
+    }
+  ]
+}
