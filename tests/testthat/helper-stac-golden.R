@@ -177,23 +177,26 @@ stac_golden_build <- function(dir, sdm_version = "1.0.0") {
   v       <- sdm_version
   areas   <- if (v != "1.0.0") stac_golden_areas()
   reviews <- if (v != "1.0.0") stac_golden_reviews()
+  # the 1.0.0 tree predates msens 0.74.0, which stopped offering the IUCN ranges
+  unl     <- if (v != "1.0.0") stac_unlisted() else character()
 
   # full v8+ release with NCCOS seasonal Items
   nc_csv <- tempfile(fileext = ".csv"); on.exit(unlink(nc_csv), add = TRUE)
   utils::write.csv(stac_golden_nc(), nc_csv, row.names = FALSE)
   con <- stac_golden_con_v11(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   quiet(stac_build("v11", dir_out = file.path(dir, "v11"), con = con, nc_csv = nc_csv, sdm_version = v,
-                   areas = areas, reviews = reviews))
+                   areas = areas, reviews = reviews, unlisted = unl))
 
   # v8+ release without time_period or the pointer table
   con9 <- stac_golden_con_v9(); on.exit(DBI::dbDisconnect(con9, shutdown = TRUE), add = TRUE)
-  quiet(stac_build("v9", dir_out = file.path(dir, "v9"), con = con9, sdm_version = v))
+  quiet(stac_build("v9", dir_out = file.path(dir, "v9"), con = con9, sdm_version = v, unlisted = unl))
 
   # legacy release: with the model registry and the pointer table, then with neither
   conl <- stac_golden_con_legacy(); on.exit(DBI::dbDisconnect(conl, shutdown = TRUE), add = TRUE)
   quiet(stac_build("v7b", dir_out = file.path(dir, "v7b"), con = conl,
-                   model_asset = stac_golden_model_asset(), has_native_asset = TRUE, sdm_version = v))
-  quiet(stac_build("v7", dir_out = file.path(dir, "v7"), con = conl, sdm_version = v))
+                   model_asset = stac_golden_model_asset(), has_native_asset = TRUE, sdm_version = v,
+                   unlisted = unl))
+  quiet(stac_build("v7", dir_out = file.path(dir, "v7"), con = conl, sdm_version = v, unlisted = unl))
 
   # node builders called directly: a single-taxon seasonal Item, and a fractional study-area bbox
   cfg <- stac_cfg("v11")
@@ -225,6 +228,8 @@ stac_golden_files <- function(dir) sort(list.files(dir, recursive = TRUE))
 # catalog as it was published: it is compared against, never rewritten
 stac_golden_update <- function(sdm_version = "1.1.0") {
   stopifnot("the 1.0.0 golden tree is not to be regenerated" = sdm_version != "1.0.0")
+  # the store the test pins, else every href of the tree moves to the storage host
+  withr::local_envvar(MSENS_STORE_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public")
   dir <- stac_golden_dir(sdm_version)
   unlink(dir, recursive = TRUE)
   stac_golden_build(dir, sdm_version)

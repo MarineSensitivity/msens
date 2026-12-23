@@ -86,12 +86,12 @@ stac_golden_docs <- function(v) {
 test_that("1.1.0 is the default, and every 1.1.0 document names that identifier and validates against it", {
   expect_equal(eval(formals(stac_build)$sdm_version), c("1.1.0", "1.0.0"))
   docs <- stac_golden_docs("1.1.0")
-  expect_length(docs, 57)
+  expect_length(docs, 54)              # 57 less the Item of the unlisted dataset (IUCN) in v7, v7b and v11
   id1 <- "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"
   id0 <- "https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json"
   res <- lapply(docs, stacsdm4r::sdm_validate, advice = FALSE)
   sdm <- vapply(res, function(r) r$applicable, NA)
-  expect_equal(sum(sdm), 46L)
+  expect_equal(sum(sdm), 43L)
   expect_true(all(vapply(res[sdm], function(r) isTRUE(r$ok) && identical(r$schema, "sdm-1.1.0"), NA)))
   expect_equal(nrow(msens:::.stac_validate(docs, "1.1.0")), 0L)
   for (f in names(docs)) {
@@ -106,7 +106,17 @@ test_that("1.1.0 is the default, and every 1.1.0 document names that identifier 
 
 test_that("the 1.1.0 tree is the 1.0.0 tree but for the identifier, the keyed data asset, areas and reviews", {
   d0 <- stac_golden_docs("1.0.0"); d1 <- stac_golden_docs("1.1.0")
-  expect_identical(names(d1), names(d0))
+  # msens 0.74.0 stopped offering the IUCN ranges, which the 1.0.0 tree (as published) still does: the Items go, the
+  # child links go, and the three Collection documents that remain differ in licence and links only
+  unl <- grepl("/rng_iucn/", names(d0), fixed = TRUE)
+  expect_equal(sum(unl), 6L)
+  expect_identical(names(d1), names(d0)[!(unl & grepl("model_cell", names(d0)))])
+  d0  <- d0[names(d1)]
+  listed <- function(x, f) {
+    if (grepl("/rng_iucn/", f, fixed = TRUE)) x[c("license", "links")] <- NULL
+    x$links <- Filter(function(l) !identical(l$href, "./rng_iucn/collection.json"), x$links)
+    x
+  }
   id1 <- "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"
   id0 <- "https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json"
   # a parsed 1.1.0 document taken back to its 1.0.0 form; named lists sorted, as key order is
@@ -130,13 +140,15 @@ test_that("the 1.1.0 tree is the 1.0.0 tree but for the identifier, the keyed da
   }
   changed <- character()
   for (f in names(d1)) {
-    a <- jsonlite::fromJSON(d1[[f]], simplifyVector = FALSE); b <- jsonlite::fromJSON(d0[[f]], simplifyVector = FALSE)
+    a <- listed(jsonlite::fromJSON(d1[[f]], simplifyVector = FALSE), f); b <- listed(jsonlite::fromJSON(d0[[f]], simplifyVector = FALSE), f)
     expect_identical(back(a), sorted(b), info = f)
     if (!identical(d1[[f]], d0[[f]])) changed <- c(changed, f)
   }
-  # the documents that changed are exactly those of the extension: 46 of 57
+  # the documents that changed are exactly those of the extension (43 of 54), and the 3 version Collections that lost a child
   uses <- vapply(d0, function(j) grepl(id0, j, fixed = TRUE), NA)
-  expect_setequal(changed, names(d0)[uses])
+  lost <- vapply(d0, function(j) grepl("./rng_iucn/collection.json", j, fixed = TRUE), NA)
+  expect_equal(sum(lost), 3L)
+  expect_setequal(changed, names(d0)[uses | lost])
   expect_length(changed, 46)
 })
 

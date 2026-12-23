@@ -1,3 +1,34 @@
+# msens 0.74.1
+
+* `range_check()` no longer counts a vertex less than a metre over a grid line as a missed cell (one valid ray range in
+  5,664 species failed for vertices half a metre over). Ten metres over still fails.
+* `ranges_build()` tries a species again when its stored check did not pass; before, the failure was kept until the source changed.
+
+# msens 0.74.0
+
+* IUCN Red List ranges have their own rules (`R/iucn.R`), used by the rewritten IUCN ingest:
+  `iucn_range_codes()` and `iucn_code_label()` for the presence, origin and season of each range part;
+  `iucn_in_mask()`, the one rule for which parts constrain a model (presence Extant, Probably Extant,
+  Possibly Extant); `iucn_match_worms()`, the crosswalk from IUCN taxa to accepted WoRMS AphiaIDs, which
+  leaves an unresolved homonym without an id.
+* One engine turns expert ranges (IUCN, BirdLife, FAO) into checked files per species (`R/ranges.R`):
+  `ranges_index()` counts and fingerprints every species of a source in one read; `ranges_build()` writes
+  GeoParquet, cells, runs of cells and PMTiles for the species whose fingerprint is new and reports each as kept, built
+  or failed; `ranges_db()` holds a release's pixels in one DuckDB. `range_check()` compares pixels with polygons by
+  area, by vertices and by what the geometry repair changed; `range_pmtiles_check()` reads the tiles back.
+  `range_area_km2()` and `grid_area_km2()` measure polygons and cells on the same sphere.
+* `worms_is_marine_ok()` is the one eligibility rule for a non-bird range (WoRMS `isMarine` true), and
+  `iucn_taxon_level()` tells species from subspecies and subpopulations.
+* `worms_lookup()` asks the WoRMS web service for names the local export lacks (seagrass, AlgaeBase species) and keeps
+  every answer in a CSV, so a name is asked once; `worms_pick()` accepts an exact answer, or a phonetic one in the same
+  family, and leaves near spellings to a person.
+* `unzip_checked()` tests an archive before it unpacks it and stops on a truncated one; `ranges_write_dist()` writes the
+  merge input of a release from the store; `ranges_compare()` measures how far a rebuilt range is from the one it replaces.
+* `cells_from_ranges(make_valid = FALSE)` skips the geometry repair for polygons already repaired.
+* The IUCN Red List ranges are no longer offered in the STAC catalog (`stac_unlisted()`): no child link, no Items,
+  and their Collection no longer claims a CC-BY-4.0 licence. The Collection document itself stays, because the
+  merged models' mask areas refer to it.
+
 # msens 0.73.0
 * **R2 is the only store.** Nothing in the package runs the `aws` CLI or defaults to the AWS bucket the
   store lived in until 2026-12 (`oceanmetrics.io-public`, retired). Every reader goes through the storage

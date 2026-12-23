@@ -15,7 +15,8 @@ stac_build(
   validate = c("error", "warn"),
   sdm_version = c("1.1.0", "1.0.0"),
   areas = NULL,
-  reviews = NULL
+  reviews = NULL,
+  unlisted = stac_unlisted()
 )
 }
 \arguments{
@@ -63,6 +64,10 @@ table flags \code{is_mask} become the \code{mask} areas of the merged dataset \c
 (\code{\link[=stac_mask_areas]{stac_mask_areas()}}). Nothing else in the release tables says where a model was limited
 (no FAO areas, no WoRMS distributions, no regional patches), so any other area, and every
 review, has to come through these two arguments.}
+
+\item{unlisted}{datasets the release uses but does not offer (default \code{\link[=stac_unlisted]{stac_unlisted()}}): their
+Collection is written, because mask areas refer to it, but nothing links to it and it has no Items.
+\code{character()} lists every dataset, as releases did before msens 0.74.0.}
 }
 \value{
 invisibly, the path to the root \code{catalog.json}

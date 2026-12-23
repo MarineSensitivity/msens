@@ -86,6 +86,7 @@ export(cell_lonlat)
 export(cell_model_tile_check)
 export(cell_model_tile_sql)
 export(cell_model_tiles)
+export(cell_runs)
 export(cell_stats)
 export(cell_tile_url)
 export(cell_zone_major_sql)
@@ -134,6 +135,7 @@ export(geojson_sfc)
 export(get_species_by_feature)
 export(ggmap_areas)
 export(ggplot_flower)
+export(grid_area_km2)
 export(grid_cellid_url)
 export(grid_for_con)
 export(grid_for_ver)
@@ -150,6 +152,11 @@ export(hex_id_from_lonlat)
 export(hex_id_to_string)
 export(hex_interp_idw)
 export(hex_ocean)
+export(iucn_code_label)
+export(iucn_in_mask)
+export(iucn_match_worms)
+export(iucn_range_codes)
+export(iucn_taxon_level)
 export(lon_span)
 export(lon_span_agg)
 export(manifest_build)
@@ -217,9 +224,20 @@ export(publish_cog)
 export(publish_pmtiles)
 export(publish_pmtiles_from_gpkg)
 export(publish_pmtiles_models)
+export(range_area_km2)
+export(range_build)
+export(range_cells)
+export(range_check)
 export(range_constrain_sql)
 export(range_hull)
+export(range_path)
+export(range_pmtiles_check)
 export(range_region_sql)
+export(ranges_build)
+export(ranges_compare)
+export(ranges_db)
+export(ranges_index)
+export(ranges_write_dist)
 export(rarity_class)
 export(region_effort_test)
 export(registry_merge)
@@ -260,6 +278,7 @@ export(stac_reviews)
 export(stac_root_catalog)
 export(stac_sdm_props)
 export(stac_season_cog_item)
+export(stac_unlisted)
 export(stac_version_collection)
 export(storage_folders)
 export(storage_list)
@@ -275,6 +294,7 @@ export(tbl_species)
 export(turtle_sql)
 export(unwrap_polygon)
 export(unwrap_ring)
+export(unzip_checked)
 export(url_audit)
 export(url_audit_assert)
 export(validate_manifest)
@@ -289,6 +309,9 @@ export(vgpm_days_in_months)
 export(view_zoom)
 export(widget_png)
 export(wm_rest)
+export(worms_is_marine_ok)
+export(worms_lookup)
+export(worms_pick)
 export(write_atlas_parquet)
 export(write_manifest)
 export(zone_adjust_sql)
@@ -338,19 +361,26 @@ importFrom(dplyr,
   case_when,
   coalesce,
   desc,
+  distinct,
   filter,
+  first,
+  group_by,
   if_else,
   inner_join,
   lag,
   lead,
   left_join,
   mutate,
+  n_distinct,
   pull,
   relocate,
   rename,
   select,
+  summarise,
   summarize,
   tbl,
+  transmute,
+  ungroup,
   where
 )
 importFrom(duckdb,
@@ -440,6 +470,7 @@ importFrom(purrr,
 importFrom(rlang,
   "%||%",
   ":=",
+  .data,
   ensym
 )
 importFrom(rnaturalearth,ne_countries)
@@ -520,7 +551,8 @@ importFrom(terra,
 )
 importFrom(tibble,
   as_tibble,
-  tibble
+  tibble,
+  tribble
 )
 importFrom(tidyr,
   replace_na,
