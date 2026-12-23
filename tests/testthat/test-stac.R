@@ -16,15 +16,15 @@ stac_fixture_con <- function(legacy, native_asset = FALSE) {
   if (!legacy) {
     ds$native_format <- c(NA_character_, "raster")
     # a vector dataset beside the raster one
-    ds <- rbind(ds, transform(ds[2, ], ds_key = "rng_iucn", name_short = "iucn",
-                              name_display = "IUCN ranges", sort_order = 3L, native_format = "vector"))
+    ds <- rbind(ds, transform(ds[2, ], ds_key = "rng_fws", name_short = "fws",
+                              name_display = "FWS ranges", sort_order = 3L, native_format = "vector"))
   }
   DBI::dbWriteTable(con, "dataset", ds)
   mdl <- if (legacy)
     data.frame(mdl_seq = c(54241L, 100L), ds_key = c("ms_merge", "am_0.05"), time_period = NA_character_)
   else
-    data.frame(mdl_key = c("ms_merge|WORMS:137209", "am|Fis-1", "rng_iucn|1"),
-               ds_key  = c("ms_merge", "am_0.05", "rng_iucn"))
+    data.frame(mdl_key = c("ms_merge|WORMS:137209", "am|Fis-1", "rng_fws|1"),
+               ds_key  = c("ms_merge", "am_0.05", "rng_fws"))
   DBI::dbWriteTable(con, "model", mdl)
   # the release's pointer table, when it publishes one (v7, v7b, v8, v9; not v1-v6)
   if (native_asset) DBI::dbWriteTable(con, "native_asset", data.frame(
@@ -114,7 +114,7 @@ test_that("a raster and a vector dataset Item each carry ONE native_asset: the r
   con <- stac_fixture_con(legacy = FALSE, native_asset = TRUE); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   d   <- tempfile("stac_"); on.exit(unlink(d, recursive = TRUE), add = TRUE)
   expect_no_error(stac_build("v9", dir_out = d, con = con))
-  for (k in c("am_0.05", "rng_iucn")) {            # raster, vector
+  for (k in c("am_0.05", "rng_fws")) {            # raster, vector
     a  <- read_item(d, "v9", k)$assets
     na <- a[["native_asset"]]
     expect_equal(sum(names(a) == "native_asset"), 1L, info = k)
@@ -137,7 +137,7 @@ test_that("a release WITHOUT a native_asset table gets no native asset at all, n
   con <- stac_fixture_con(legacy = FALSE, native_asset = FALSE); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   d   <- tempfile("stac_"); on.exit(unlink(d, recursive = TRUE), add = TRUE)
   expect_no_error(stac_build("v9", dir_out = d, con = con))
-  for (k in c("ms_merge", "am_0.05", "rng_iucn"))
+  for (k in c("ms_merge", "am_0.05", "rng_fws"))
     expect_false(any(old_assets %in% names(read_item(d, "v9", k)$assets)), info = k)
   # an explicit has_native_asset overrides the table check, both ways
   d2 <- tempfile("stac_"); on.exit(unlink(d2, recursive = TRUE), add = TRUE)
@@ -261,4 +261,17 @@ test_that("stac_catalog_alias_write writes the same pretty JSON as the package's
   expect_identical(readLines(f), readLines(g))
   expect_equal(hrefs(jsonlite::fromJSON(f, simplifyVector = FALSE)), hrefs(a))
   expect_error(stac_catalog_alias_write(list(type = "Item"), f))
+})
+
+test_that("an unlisted dataset (IUCN) has no child link and no CC-BY licence, a listed one keeps both", {
+  expect_identical(stac_unlisted(), "rng_iucn")
+  cfg <- stac_cfg("v11")
+  v   <- stac_version_collection(c("am", "rng_iucn", "ms_merge"), cfg)
+  hr  <- vapply(Filter(\(l) l$rel == "child", v$links), `[[`, "", "href")
+  expect_identical(hr, c("./am/collection.json", "./ms_merge/collection.json"))
+  ds  <- data.frame(ds_key = c("rng_iucn", "am"), name_display = c("IUCN Range", "AquaMaps"), response_type = c("range", "suitability"),
+                    date_obs_beg = NA, date_obs_end = NA, year_pub = 2026L, citation = NA, description = NA, name_short = NA)
+  i   <- stac_dataset_collection(ds[1, ], cfg, check = FALSE); a <- stac_dataset_collection(ds[2, ], cfg, check = FALSE)
+  expect_identical(i$license, "proprietary"); expect_identical(a$license, "CC-BY-4.0")
+  expect_true("license" %in% vapply(i$links, `[[`, "", "rel")); expect_false("license" %in% vapply(a$links, `[[`, "", "rel"))
 })

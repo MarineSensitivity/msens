@@ -5,7 +5,7 @@
   "id": "msens-v7-rng_iucn",
   "title": "IUCN ranges",
   "description": "ranges",
-  "license": "CC-BY-4.0",
+  "license": "proprietary",
   "extent": {
     "spatial": {
       "bbox": [
@@ -47,8 +47,9 @@
       "href": "https://file.marinesensitivity.org/stac/v7/rng_iucn/collection.json"
     },
     {
-      "rel": "item",
-      "href": "./msens-v7-rng_iucn-model_cell.json"
+      "rel": "license",
+      "href": "https://www.iucnredlist.org/terms/terms-of-use",
+      "title": "IUCN Red List Terms and Conditions of Use"
     }
   ]
 }

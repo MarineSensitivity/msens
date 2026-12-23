@@ -504,11 +504,13 @@ stac_sdm_props <- function(ds, check = TRUE, sdm_version = c("1.1.0", "1.0.0"), 
 #' @param cfg config from [stac_cfg()]
 #' @param item_files file names of the Collection's Items, linked as `./<file>`
 #' @param check,sdm_version,areas,reviews passed to [stac_sdm_props()]
+#' @param unlisted datasets a release uses but does not offer ([stac_unlisted()]): no CC-BY licence
 #' @return STAC Collection as a list
 #' @export
 #' @concept stac
 stac_dataset_collection <- function(ds, cfg, item_files = character(), check = TRUE,
-                                    sdm_version = c("1.1.0", "1.0.0"), areas = NULL, reviews = NULL) {
+                                    sdm_version = c("1.1.0", "1.0.0"), areas = NULL, reviews = NULL,
+                                    unlisted = stac_unlisted()) {
   sdm_version <- .sdm_version(sdm_version)
   obs_beg <- .iso(ds$date_obs_beg); obs_end <- .iso(ds$date_obs_end)
   if (is.null(obs_beg)) obs_beg <- paste0(ds$year_pub %or% 2025, "-01-01T00:00:00Z")
@@ -522,7 +524,7 @@ stac_dataset_collection <- function(ds, cfg, item_files = character(), check = T
     id             = paste0("msens-", cfg$version, "-", ds$ds_key),
     title          = ds$name_display %or% ds$name_short %or% ds$ds_key,
     description    = ds$description %or% ds$name_short %or% ds$ds_key,
-    license        = "CC-BY-4.0",
+    license        = .stac_license(ds$ds_key, unlisted),
     extent         = list(
       spatial  = list(bbox     = list(I(cfg$bbox))),
       temporal = list(interval = list(I(c(obs_beg, obs_end %or% NA))))),
@@ -540,6 +542,8 @@ stac_dataset_collection <- function(ds, cfg, item_files = character(), check = T
           list(rel = "parent", href = "../collection.json"),
           list(rel = "self",   href = paste0(
             cfg$stac_base, "/", cfg$version, "/", ds$ds_key, "/collection.json"))),
+        if (ds$ds_key == "rng_iucn" && "rng_iucn" %in% unlisted) list(list(rel = "license", href = "https://www.iucnredlist.org/terms/terms-of-use",
+                                               title = "IUCN Red List Terms and Conditions of Use")),
         lapply(item_files, function(f) list(rel = "item", href = paste0("./", f))))))
   if (has_cite)
     node[["sci:citation"]] <- ds$citation
@@ -871,15 +875,33 @@ stac_season_cog_item <- function(d_sp, cfg, taxon = NULL, check = TRUE,
   list(lapply(ring, function(xy) I(xy)))
 }
 
+#' Datasets a release uses but does not offer
+#'
+#' The IUCN Red List terms of use (v3, section 4) do not allow the ranges to be reposted without a
+#' written waiver. A release still masks models with them, and says so (`sdm:areas`), so the dataset's
+#' own Collection document stays as the thing those references name; but no catalog links to it, it has
+#' no Items, and the STAC API does not serve it.
+#'
+#' @return character vector of dataset keys
+#' @export
+#' @concept stac
+#' @examples
+#' stac_unlisted()
+stac_unlisted <- function() "rng_iucn"
+
+# STAC `license` of a dataset: CC-BY-4.0 is what WE license; a Red List range is not ours to license
+.stac_license <- function(ds_key, unlisted = stac_unlisted()) if (ds_key %in% unlisted) "proprietary" else "CC-BY-4.0"
+
 #' Version Collection node (parent of the dataset Collections)
 #'
 #' @param ds_keys character vector of dataset keys
 #' @param cfg config from [stac_cfg()]
+#' @param unlisted datasets that get no child link ([stac_unlisted()])
 #' @return STAC Collection as a list
 #' @export
 #' @concept stac
-stac_version_collection <- function(ds_keys, cfg) {
-  child <- lapply(ds_keys, function(k) list(
+stac_version_collection <- function(ds_keys, cfg, unlisted = stac_unlisted()) {
+  child <- lapply(setdiff(ds_keys, unlisted), function(k) list(
     rel = "child", href = paste0("./", k, "/collection.json")))
   c(list(
     type            = "Collection",
@@ -1068,6 +1090,9 @@ stac_catalog_alias_write <- function(alias, path) {
 #'   `sdm_validate()` reports them as not applicable and the gate leaves them alone.
 #'   The condition raised has the class `msens_stac_invalid` and carries the problems as a data
 #'   frame in `$errors` (`file`, `pointer`, `message`).
+#' @param unlisted datasets the release uses but does not offer (default [stac_unlisted()]): their
+#'   Collection is written, because mask areas refer to it, but nothing links to it and it has no Items.
+#'   `character()` lists every dataset, as releases did before msens 0.74.0.
 #' @return invisibly, the path to the root `catalog.json`
 #' @importFrom DBI dbGetQuery dbListTables
 #' @importFrom glue glue
@@ -1076,7 +1101,7 @@ stac_catalog_alias_write <- function(alias, path) {
 stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
                        nc_csv = NULL, con = NULL, model_asset = NULL, has_native_asset = NULL,
                        validate = c("error", "warn"), sdm_version = c("1.1.0", "1.0.0"),
-                       areas = NULL, reviews = NULL) {
+                       areas = NULL, reviews = NULL, unlisted = stac_unlisted()) {
   validate    <- match.arg(validate)
   sdm_version <- .sdm_version(sdm_version)
   .sdm_needs_1_1(sdm_version, areas, reviews)
@@ -1107,7 +1132,7 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
 
   # root + version collection (children = all dataset keys)
   add(stac_root_catalog(cfg), "catalog.json")
-  add(stac_version_collection(c(datasets$ds_key, nc_keys), cfg), version, "collection.json")
+  add(stac_version_collection(c(datasets$ds_key, nc_keys), cfg, unlisted = unlisted), version, "collection.json")
 
   # per DuckDB dataset: build item, then collection (with item link), then item
   # the model id is INTROSPECTED, never assumed: `mdl_key` from v8, `mdl_seq` before it. Selecting
@@ -1139,10 +1164,11 @@ stac_build <- function(version = "v7", dir_out = NULL, cfg = NULL,
                                     has_native_asset = has_native_asset, check = FALSE,
                                     sdm_version = sdm_version, areas = areas, reviews = reviews)
     }
+    listed <- !ds$ds_key %in% unlisted
     item_f <- paste0(item$id, ".json")
-    add(stac_dataset_collection(ds, cfg, item_files = item_f, check = FALSE, sdm_version = sdm_version,
-                                areas = areas, reviews = reviews), dir_ds, "collection.json")
-    add(item, dir_ds, item_f)
+    add(stac_dataset_collection(ds, cfg, item_files = if (listed) item_f else character(), check = FALSE,
+                                sdm_version = sdm_version, areas = areas, reviews = reviews, unlisted = unlisted), dir_ds, "collection.json")
+    if (listed) add(item, dir_ds, item_f)
   }
 
   # NCCOS seasonal: per dataset, build per-species items + a stub Collection

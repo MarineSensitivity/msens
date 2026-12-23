@@ -15,12 +15,12 @@ test_that("cells_from_ranges captures the whole range (land + ocean), no mask", 
     c(0, 0), c(0.25, 0), c(0.25, 0.5), c(0, 0.5), c(0, 0)))), crs = 4326))
 
   b <- cells_from_ranges(poly, tif)                 # presence = 100, any overlap
-  expect_true(all(b$value == 100))
+  expect_equal(unique(b$val), 100)          # `val`: the test once read `value`, which does not exist, and could not fail
   expect_true(nrow(b) >= 50)                         # left half (no land masking)
   expect_true(all(b$cell_id %in% 1:100))
 
   cv <- cells_from_ranges(poly, tif, cover = TRUE)  # coverage-weighted
-  expect_true(max(cv$value) <= 100 && min(cv$value) > 0)
+  expect_true(max(cv$val) <= 100 && min(cv$val) > 0)
 })
 
 test_that("cells_pct_marine reports the marine share", {

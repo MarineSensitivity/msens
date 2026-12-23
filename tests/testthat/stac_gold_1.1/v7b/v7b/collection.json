@@ -42,10 +42,6 @@
     },
     {
       "rel": "child",
-      "href": "./rng_iucn/collection.json"
-    },
-    {
-      "rel": "child",
       "href": "./bl/collection.json"
     }
   ]

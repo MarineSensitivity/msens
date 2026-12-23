@@ -4,12 +4,14 @@
 \alias{stac_version_collection}
 \title{Version Collection node (parent of the dataset Collections)}
 \usage{
-stac_version_collection(ds_keys, cfg)
+stac_version_collection(ds_keys, cfg, unlisted = stac_unlisted())
 }
 \arguments{
 \item{ds_keys}{character vector of dataset keys}
 
 \item{cfg}{config from \code{\link[=stac_cfg]{stac_cfg()}}}
+
+\item{unlisted}{datasets that get no child link (\code{\link[=stac_unlisted]{stac_unlisted()}})}
 }
 \value{
 STAC Collection as a list
