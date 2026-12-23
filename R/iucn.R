@@ -220,3 +220,73 @@ grid_area_km2 <- function(r) {
   o <- terra::rast(r, nlyrs = 1L); names(o) <- "area_km2"
   terra::setValues(o, rep(a, each = terra::ncol(r)))
 }
+
+#' Ask the WoRMS web service about names the local WoRMS export lacks
+#'
+#' The export msens works from has no AlgaeBase species and no seagrass species (its genera are there), so a name it
+#' lacks is not a name WoRMS lacks. Answers are kept in a CSV that is committed with the notebook: a render asks only
+#' about names it has never asked about, and works offline once the file is complete.
+#'
+#' @param names scientific names
+#' @param cache_csv the CSV of answers (created or extended)
+#' @param ask `FALSE` uses the file alone
+#' @return the answers for `names`, one row per candidate: `query, match_type, aphia_id, name, status, valid_id,
+#'   valid_name, kingdom, family, is_marine, asked`. A name WoRMS does not know has one row with `match_type` `"none"`.
+#' @export
+#' @concept iucn
+worms_lookup <- function(names, cache_csv, ask = TRUE) {
+  nms <- unique(names[!is.na(names)])
+  old <- if (file.exists(cache_csv)) readr::read_csv(cache_csv, show_col_types = FALSE, col_types = "cccccccccic") else NULL
+  new <- setdiff(nms, old$query)
+  if (length(new) && ask) {
+    if (!requireNamespace("worrms", quietly = TRUE)) stop("package 'worrms' is required to ask WoRMS")
+    for (v in split(new, ceiling(seq_along(new) / 50))) {
+      r <- NULL
+      for (k in 1:3) { r <- tryCatch(worrms::wm_records_taxamatch(v, marine_only = FALSE), error = function(e) e); if (!inherits(r, "error")) break; Sys.sleep(3 * k) }
+      if (inherits(r, "error") && !grepl("204|No content", conditionMessage(r))) stop("WoRMS did not answer: ", conditionMessage(r))
+      if (inherits(r, "error")) r <- vector("list", length(v))
+      stopifnot("WoRMS answered for another number of names" = length(r) == length(v))
+      chr <- function(d, f) if (is.null(d[[f]])) NA_character_ else as.character(d[[f]])
+      add <- dplyr::bind_rows(Map(function(d, q) {
+        if (!NROW(d)) return(tibble::tibble(query = q, match_type = "none"))
+        tibble::tibble(query = q, match_type = chr(d, "match_type"), aphia_id = chr(d, "AphiaID"), name = chr(d, "scientificname"),
+                       status = chr(d, "status"), valid_id = chr(d, "valid_AphiaID"), valid_name = chr(d, "valid_name"),
+                       kingdom = chr(d, "kingdom"), family = chr(d, "family"), is_marine = as.integer(chr(d, "isMarine")))
+      }, r, v))
+      add$asked <- as.character(Sys.Date())
+      old <- dplyr::bind_rows(old, add)
+      readr::write_csv(dplyr::arrange(old, .data$query, .data$aphia_id), cache_csv, na = "")
+    }
+  }
+  if (is.null(old)) return(tibble::tibble(query = character(), match_type = character(), valid_id = character()))
+  dplyr::filter(old, .data$query %in% nms)
+}
+
+#' Take a WoRMS answer only when it is the same name
+#'
+#' Accepts an exact match, or a phonetic one (a doubled letter, `-i` for `-ii`), in the family IUCN gives, when all such
+#' candidates lead to one accepted id. A nearer or looser match is a different spelling that somebody has to look at: it
+#' belongs in the notebook's overrides file, and until then the species stays unmatched and is listed.
+#'
+#' @param q answers of [worms_lookup()]
+#' @param taxa data frame `scientific_name, kingdom, family`
+#' @return one row per accepted name: `scientific_name, worms_id, worms_name, is_marine, match_type` (`"web_exact"`, `"web_phonetic"`)
+#' @export
+#' @concept iucn
+worms_pick <- function(q, taxa) {
+  low <- function(x) tolower(trimws(x))
+  q |>
+    dplyr::filter(.data$match_type %in% c("exact", "phonetic"), !is.na(.data$valid_id)) |>
+    dplyr::inner_join(dplyr::distinct(taxa, .data$scientific_name, t_kingdom = low(.data$kingdom), t_family = low(.data$family)),
+                      by = c("query" = "scientific_name")) |>
+    dplyr::filter(is.na(.data$t_kingdom) | is.na(.data$kingdom) | low(.data$kingdom) == .data$t_kingdom) |>
+    dplyr::mutate(fam = (low(.data$family) == .data$t_family) %in% TRUE) |>
+    dplyr::filter(.data$match_type == "exact" | .data$fam) |>
+    dplyr::group_by(scientific_name = .data$query) |>
+    dplyr::filter(.data$match_type == "exact" | !any(.data$match_type == "exact")) |>
+    dplyr::filter(.data$fam | !any(.data$fam)) |>
+    dplyr::filter(dplyr::n_distinct(.data$valid_id) == 1L) |>
+    dplyr::summarise(worms_id = as.numeric(dplyr::first(.data$valid_id)), worms_name = dplyr::first(.data$valid_name),
+                     is_marine = max(c(.data$is_marine, -1L), na.rm = TRUE), match_type = paste0("web_", dplyr::first(.data$match_type)), .groups = "drop") |>
+    dplyr::mutate(is_marine = dplyr::if_else(.data$is_marine < 0, NA_integer_, as.integer(.data$is_marine)))
+}

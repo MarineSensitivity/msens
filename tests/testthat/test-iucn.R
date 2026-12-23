@@ -89,3 +89,29 @@ test_that("areas: long slanted edges, holes, several parts and a shared border c
   expect_equal(a(sf::st_multipolygon(list(sq(0, 40, 1, 41), sq(5, 45, 6, 46)))), a(sq(0, 40, 1, 41)) + a(sq(5, 45, 6, 46)), tolerance = 1e-9)
   expect_equal(range_area_km2(ply(sq(0, 40, 1, 41), hole)), c(a(sq(0, 40, 1, 41)), a(hole)), tolerance = 1e-9)
 })
+
+test_that("a WoRMS web answer counts only when it is the same name in the same family", {
+  q <- tibble::tribble(
+    ~query,             ~match_type, ~valid_id, ~valid_name,           ~kingdom,   ~family,            ~is_marine,
+    "Halophila ovalis", "exact",     "208930",  "Halophila ovalis",    "Plantae",  "Hydrocharitaceae", 1L,
+    "Aipysurus eydouxii", "phonetic", "1",      "Aipysurus eydouxi",   "Animalia", "Elapidae",         1L,
+    "Fowlea punctulata", "near_2",   "2",       "Fowleria variegata",  "Animalia", "Apogonidae",       1L,
+    "Lilaeopsis occ",   "phonetic",  "3",       "Limnadopsis occ",     "Animalia", "Limnadiidae",      NA,
+    "Two ids",          "exact",     "4",       "a",                   "Animalia", "Xidae",            1L,
+    "Two ids",          "exact",     "5",       "b",                   "Animalia", "Xidae",            1L,
+    "Brackish only",    "exact",     "6",       "Brackish only",       "Animalia", "Xidae",            0L)
+  tx <- data.frame(scientific_name = c("Halophila ovalis", "Aipysurus eydouxii", "Fowlea punctulata", "Lilaeopsis occ", "Two ids", "Brackish only"),
+                   kingdom = c("PLANTAE", "ANIMALIA", "ANIMALIA", "PLANTAE", "ANIMALIA", "ANIMALIA"),
+                   family  = c("HYDROCHARITACEAE", "ELAPIDAE", "COLUBRIDAE", "APIACEAE", "XIDAE", "XIDAE"))
+  m <- worms_pick(q, tx)
+  expect_setequal(m$scientific_name, c("Halophila ovalis", "Aipysurus eydouxii", "Brackish only"))
+  expect_equal(worms_is_marine_ok(m$is_marine[match(c("Halophila ovalis", "Brackish only"), m$scientific_name)]), c(TRUE, FALSE))
+  expect_equal(m$match_type[m$scientific_name == "Aipysurus eydouxii"], "web_phonetic")
+})
+
+test_that("the WoRMS lookup reads its cache without asking again", {
+  f <- tempfile(fileext = ".csv")
+  writeLines(c("query,match_type,aphia_id,name,status,valid_id,valid_name,kingdom,family,is_marine,asked", "Aus bus,exact,1,Aus bus,accepted,1,Aus bus,Animalia,Aidae,1,2026-12-23"), f)
+  expect_equal(worms_lookup(c("Aus bus", "Not asked"), f, ask = FALSE)$query, "Aus bus")
+  expect_equal(nrow(worms_lookup("Not asked", tempfile(), ask = FALSE)), 0L)
+})

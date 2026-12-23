@@ -355,3 +355,86 @@ ranges_db <- function(species, dir, path) {
   file.rename(tmp, path)
   tibble::as_tibble(n)
 }
+
+#' Unpack a download only when it is whole
+#'
+#' A copy that stopped half way still leaves a `.zip` with the right name. This tests the archive's checksums, unpacks,
+#' and compares the bytes on disk with the archive's own list. An archive already unpacked whole is left alone.
+#'
+#' @param zip path of an archive
+#' @param dir_out folder to unpack into (one folder per archive)
+#' @return a one-row tibble `zip, n_files, bytes, status` (`"kept"` or `"unpacked"`); stops on a damaged archive
+#' @export
+#' @concept ranges
+unzip_checked <- function(zip, dir_out) {
+  zip <- path.expand(zip); dir_out <- path.expand(dir_out)
+  l <- tryCatch(suppressWarnings(utils::unzip(zip, list = TRUE)), error = function(e) NULL)
+  if (is.null(l) || !nrow(l)) stop("not a whole zip archive: ", basename(zip))
+  l     <- l[!grepl("/$", l$Name), ]
+  whole <- function() { f <- file.path(dir_out, l$Name); all(file.exists(f)) && all(file.size(f) == l$Length) }
+  status <- "kept"
+  if (!whole()) {
+    if (system2("unzip", c("-tqq", shQuote(zip)), stdout = FALSE, stderr = FALSE) != 0) stop("the archive fails its checksums: ", basename(zip))
+    dir.create(dir_out, recursive = TRUE, showWarnings = FALSE)
+    if (system2("unzip", c("-oqq", shQuote(zip), "-d", shQuote(dir_out)), stdout = FALSE, stderr = FALSE) != 0 || !whole())
+      stop("unpacked files differ from the archive: ", basename(zip))
+    status <- "unpacked"
+  }
+  tibble::tibble(zip = basename(zip), n_files = nrow(l), bytes = sum(l$Length), status = status)
+}
+
+#' Write the merge input of a release from the range store
+#'
+#' One Parquet per species, `mdl_key, cell_id, val`, of the cells in the mask: what `merge_models` reads. Kept apart from
+#' the build because it belongs to a release and the store does not.
+#'
+#' @param sp data frame `id, key, val`
+#' @param dir the store
+#' @param dir_dist `dist/dataset={ds_key}` of the release (created; must be empty)
+#' @param ds_key dataset key
+#' @return number of species written; a species with no cell in the mask is left out
+#' @export
+#' @concept ranges
+ranges_write_dist <- function(sp, dir, dir_dist, ds_key) {
+  stopifnot(all(c("id", "key", "val") %in% names(sp)), !anyNA(sp$val), !anyDuplicated(sp$id))
+  dir_dist <- path.expand(dir_dist); dir.create(dir_dist, recursive = TRUE, showWarnings = FALSE)
+  if (length(list.files(dir_dist))) stop(dir_dist, " is not empty")
+  con <- .range_con(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  n <- vapply(seq_len(nrow(sp)), function(i) {
+    q <- sprintf("SELECT %s AS mdl_key, cell_id, %.6f::DOUBLE AS val FROM (SELECT DISTINCT cell_id FROM %s WHERE in_mask) ORDER BY cell_id",
+                 .sq(paste0(ds_key, "|", sp$id[i])), sp$val[i], .sq(range_path(dir, sp$id[i], sp$key[i], "cell")))
+    f <- file.path(dir_dist, paste0(sp$id[i], ".parquet"))
+    k <- DBI::dbExecute(con, sprintf("COPY (%s) TO %s (FORMAT parquet, COMPRESSION zstd)", q, .sq(f)))
+    if (k == 0) unlink(f)
+    k > 0
+  }, NA)
+  sum(n)
+}
+
+#' Compare the mask of the range store with an earlier merge input, species by species
+#'
+#' @param sp data frame `id, key`
+#' @param dir the store
+#' @param dir_dist an earlier `dist/dataset={ds_key}`
+#' @param workers parallel processes
+#' @return tibble `id, n_old, n_new, n_both, jaccard` for the species in both
+#' @export
+#' @concept ranges
+ranges_compare <- function(sp, dir, dir_dist, workers = 6L) {
+  f  <- file.path(path.expand(dir_dist), paste0(sp$id, ".parquet"))
+  sp <- sp[file.exists(f), ]; f <- f[file.exists(f)]
+  if (!nrow(sp)) return(tibble::tibble(id = integer(), n_old = integer(), n_new = integer(), n_both = integer(), jaccard = double()))
+  one <- function(ii) {
+    con <- .range_con(threads = 1); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+    dplyr::bind_rows(lapply(ii, function(i) DBI::dbGetQuery(con, sprintf(
+      "SELECT %d::INT AS id, count(o.cell_id)::INT AS n_old, count(n.cell_id)::INT AS n_new, count(*) FILTER (o.cell_id = n.cell_id)::INT AS n_both
+         FROM (SELECT DISTINCT cell_id FROM %s) o FULL JOIN (SELECT DISTINCT cell_id FROM %s WHERE in_mask) n USING (cell_id)",
+      as.integer(sp$id[i]), .sq(f[i]), .sq(range_path(dir, sp$id[i], sp$key[i], "cell"))))))
+  }
+  g   <- split(seq_len(nrow(sp)), seq_len(nrow(sp)) %% max(1L, workers))
+  res <- if (workers > 1) parallel::mclapply(g, one, mc.cores = workers) else lapply(g, one)
+  out <- dplyr::bind_rows(res)
+  stopifnot("a comparison worker failed" = nrow(out) == nrow(sp))
+  out$jaccard <- out$n_both / (out$n_old + out$n_new - out$n_both)
+  tibble::as_tibble(out[order(out$jaccard), ])
+}

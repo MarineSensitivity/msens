@@ -13,6 +13,11 @@
   `range_area_km2()` and `grid_area_km2()` measure polygons and cells on the same sphere.
 * `worms_is_marine_ok()` is the one eligibility rule for a non-bird range (WoRMS `isMarine` true), and
   `iucn_taxon_level()` tells species from subspecies and subpopulations.
+* `worms_lookup()` asks the WoRMS web service for names the local export lacks (seagrass, AlgaeBase species) and keeps
+  every answer in a CSV, so a name is asked once; `worms_pick()` accepts an exact answer, or a phonetic one in the same
+  family, and leaves near spellings to a person.
+* `unzip_checked()` tests an archive before it unpacks it and stops on a truncated one; `ranges_write_dist()` writes the
+  merge input of a release from the store; `ranges_compare()` measures how far a rebuilt range is from the one it replaces.
 * `cells_from_ranges(make_valid = FALSE)` skips the geometry repair for polygons already repaired.
 * The IUCN Red List ranges are no longer offered in the STAC catalog (`stac_unlisted()`): no child link, no Items,
   and their Collection no longer claims a CC-BY-4.0 licence. The Collection document itself stays, because the

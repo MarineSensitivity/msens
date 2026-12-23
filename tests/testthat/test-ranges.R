@@ -97,3 +97,26 @@ test_that("tiles keep every feature and numeric codes, and the tile check fails 
   expect_error(range_pmtiles_check(p, 4, c(2.3, 41.5, 40, 58.2)), "bounds")
   expect_error(range_pmtiles_check(p, 4, b, "presence_label"), "not numeric")
 })
+
+test_that("a truncated archive stops; a whole one unpacks once", {
+  d <- tempfile("z_"); dir.create(d); f <- file.path(d, "a.txt"); writeLines(rep("range", 5000), f)
+  z <- file.path(d, "a.zip"); utils::zip(z, f, flags = "-jq")
+  o <- file.path(d, "out")
+  expect_equal(unzip_checked(z, o)$status, "unpacked"); expect_equal(unzip_checked(z, o)$status, "kept")
+  writeLines("short", file.path(o, "a.txt")); expect_equal(unzip_checked(z, o)$status, "unpacked")     # a damaged copy is redone
+  t <- file.path(d, "t.zip"); writeBin(readBin(z, "raw", file.size(z) %/% 2), t)
+  expect_error(unzip_checked(t, file.path(d, "o2")), "not a whole zip archive")
+})
+
+test_that("the merge input holds the mask only, never overwrites, and compares with itself as equal", {
+  skip_ranges(); f <- grid10(); a <- grid10_area(f); d <- tempfile("store_"); o <- tempfile("dist_")
+  ix <- ranges_index(range_gpkg(), "exported", "id_no"); ranges_build(ix, d, "rng_t", f, a, workers = 1, pmtiles = FALSE)
+  sp <- transform(ix[1:2, ], val = c(5, 1))
+  expect_equal(ranges_write_dist(sp, d, o, "rng_t"), 2)
+  x  <- arrow::read_parquet(file.path(o, "1.parquet"))
+  expect_equal(names(x), c("mdl_key", "cell_id", "val")); expect_equal(unique(x$val), 5); expect_false(379L %in% x$cell_id)
+  expect_error(ranges_write_dist(sp, d, o, "rng_t"), "not empty")
+  k  <- ranges_compare(sp, d, o, workers = 1); expect_equal(k$jaccard, c(1, 1))
+  arrow::write_parquet(x[1:35, ], file.path(o, "1.parquet"))
+  expect_equal(ranges_compare(sp[1, ], d, o, workers = 1)$jaccard, 35 / nrow(x))
+})
