@@ -117,13 +117,15 @@ range_check <- function(x, cells, cellid, x_valid = x, tol_area = 0.001, tol_ver
   a_pix <- sum(cells$area_km2 * cells$cov)
   ids   <- unique(cells$cell_id)
   xy    <- as.matrix(wk::wk_coords(sf::st_set_crs(sf::st_geometry(x_valid), NA))[c("x", "y")])
-  # a vertex on a cell edge belongs to either side, so one that misses is tried a hair to each corner
+  # a vertex on a cell edge belongs to either side, so one that misses is tried a metre (1e-5 degree) to each corner. A
+  # range that dips less than that over a grid line covers under 0.0002 of the next cell, which the rasterizer can
+  # leave out (Urolophus bucculentus: 4 of 999 vertices, half a metre over)
   inside <- function(m) terra::cellFromXY(cellid, m)
   id_at  <- function(m) { k <- inside(m); v <- terra::extract(cellid, k)[[1]]; v }
   hit    <- id_at(xy) %in% ids
   for (d in list(c(1, 1), c(1, -1), c(-1, 1), c(-1, -1))) {
     if (all(hit)) break
-    m <- xy[!hit, , drop = FALSE]; m[, 1] <- m[, 1] + 1e-6 * d[1]; m[, 2] <- m[, 2] + 1e-6 * d[2]
+    m <- xy[!hit, , drop = FALSE]; m[, 1] <- m[, 1] + 1e-5 * d[1]; m[, 2] <- m[, 2] + 1e-5 * d[2]
     hit[!hit] <- id_at(m) %in% ids
   }
   rel    <- function(a, b) if (b == 0) as.numeric(a != 0) else abs(a / b - 1)
@@ -296,6 +298,16 @@ range_pmtiles_check <- function(f, n_feat, bbox, ints = character()) {
   invisible(TRUE)
 }
 
+# the check files, of those given, that hold a check which did not pass
+.range_failed <- function(f) {
+  if (!length(f)) return(character())
+  con <- .range_con(); on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  q <- sprintf("SELECT DISTINCT filename AS f FROM read_parquet([%s], union_by_name = true, filename = true) WHERE ok IS NOT TRUE",
+               paste(vapply(f, .sq, ""), collapse = ", "))
+  bad <- DBI::dbGetQuery(con, q)$f
+  f[basename(f) %in% basename(bad)]
+}
+
 #' Build the products of many species, in parallel, once per version of their source
 #'
 #' @param sp rows of [ranges_index()], one per species
@@ -310,7 +322,8 @@ ranges_build <- function(sp, dir, ds_key, cellid_tif, area_tif, workers = 6L, re
   dir <- path.expand(dir)
   for (d in names(.range_dirs)) dir.create(file.path(dir, d), recursive = TRUE, showWarnings = FALSE)
   out  <- tibble::tibble(id = sp$id, key = sp$key, status = "kept", message = NA_character_)
-  todo <- which(redo | !file.exists(range_path(dir, sp$id, sp$key, "check")))
+  f    <- range_path(dir, sp$id, sp$key, "check")
+  todo <- which(redo | !file.exists(f) | f %in% .range_failed(f[file.exists(f)]))   # a stored failure is tried again
   todo <- todo[order(-sp$n_bytes[todo])]                 # largest first, so the end is not one long species
   if (!length(todo)) return(out)
   one <- function(i) tryCatch({ range_build(sp[i, ], dir, ds_key, cellid_tif, area_tif, ...); "" }, error = function(e) conditionMessage(e))

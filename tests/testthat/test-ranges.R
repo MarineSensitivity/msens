@@ -42,13 +42,21 @@ test_that("a good range passes; each thing the checks exist to catch fails", {
   k   <- range_check(bow, range_cells(v, f, a), f, x_valid = v); expect_false(k$ok_repair); expect_true(k$ok_area)
 })
 
+test_that("a vertex half a metre over a grid line is no missed cell; one ten metres over is", {
+  f <- grid10(); a <- terra::rast(grid10_area(f))
+  dip <- function(d) ply(sf::st_polygon(list(rbind(c(2, 42), c(9, 42), c(9, 51), c(5.5, 51 + d), c(2, 51), c(2, 42)))))
+  e <- range_cells(ply(sq(2, 42, 9, 51)), f, a)                         # the cells without the dip
+  k <- range_check(dip(5e-6), e, f); expect_equal(k$n_vertex_out, 0); expect_true(k$ok)
+  k <- range_check(dip(1e-4), e, f); expect_equal(k$n_vertex_out, 1); expect_false(k$ok_vertex)
+})
+
 test_that("runs of cells give the cells back", {
   r <- cell_runs(c(7, 5, 6, 10, 10))
   expect_equal(r$cell_from, c(5L, 10L)); expect_equal(r$cell_to, c(7L, 10L))
   expect_equal(nrow(cell_runs(integer())), 0L)
 })
 
-test_that("a species builds its products; an unchanged source is not rebuilt, an edited one is, a failure is reported", {
+test_that("a species builds its products; an unchanged source is not rebuilt, an edited or failing one is, a failure is reported", {
   skip_ranges(); f <- grid10(); a <- grid10_area(f); d <- tempfile("store_")
   ix <- ranges_index(range_gpkg(), "exported", "id_no")
   st <- ranges_build(ix, d, "rng_t", f, a, workers = 1, pmtiles = FALSE)
@@ -67,11 +75,12 @@ test_that("a species builds its products; an unchanged source is not rebuilt, an
   g <- DBI::dbGetQuery(con, sprintf("SELECT presence_label, citation, ST_GeometryType(geom)::VARCHAR AS ty FROM '%s'", range_path(d, 1, ix$key[1], "range")))
   expect_equal(sort(unique(g$presence_label)), c("Extant", "Extinct")); expect_equal(sum(g$ty == "POINT"), 2)
 
-  # same content from another file: nothing to do. one coordinate moved: that species only
+  # same content from another file: nothing to do. one coordinate moved: that species only. species 3 is the broken ring,
+  # whose stored check never passes, so it alone is tried again each time
   i2 <- ranges_index(range_gpkg(reorder = TRUE), "exported", "id_no")
-  expect_equal(ranges_build(i2, d, "rng_t", f, a, workers = 1, pmtiles = FALSE)$status, rep("kept", 3))
+  expect_equal(ranges_build(i2, d, "rng_t", f, a, workers = 1, pmtiles = FALSE)$status, c("kept", "kept", "built"))
   i3 <- ranges_index(range_gpkg(edit = TRUE), "exported", "id_no")
-  expect_equal(ranges_build(i3, d, "rng_t", f, a, workers = 1, pmtiles = FALSE)$status, c("kept", "built", "kept"))
+  expect_equal(ranges_build(i3, d, "rng_t", f, a, workers = 1, pmtiles = FALSE)$status, c("kept", "built", "built"))
 
   # the index promises a feature the file does not have: a failure with its reason, never a silent gap
   bad <- i3[2, ]; bad$n_feat <- 2L; bad$key <- "bad"
@@ -85,6 +94,10 @@ test_that("a species builds its products; an unchanged source is not rebuilt, an
   c2 <- DBI::dbConnect(duckdb::duckdb(db, read_only = TRUE)); on.exit(DBI::dbDisconnect(c2, shutdown = TRUE), add = TRUE)
   expect_equal(DBI::dbGetQuery(c2, "SELECT sci_name FROM species_at(379)")$sci_name, "Aus bus")
   expect_error(ranges_db(data.frame(id = 9L, key = "none"), d, tempfile()), "not in the store")
+  # a species whose stored check did not pass is built again, the others are kept
+  g <- range_path(d, ix$id[1], ix$key[1], "check"); k <- arrow::read_parquet(g); k$ok[1] <- FALSE; arrow::write_parquet(k, g)
+  b <- ranges_build(ix[1:2, ], d, "x", f, a, workers = 1); expect_equal(b$status, c("built", "kept"))
+  expect_true(all(arrow::read_parquet(g)$ok))
 })
 
 test_that("tiles keep every feature and numeric codes, and the tile check fails on a lost one", {

@@ -1,3 +1,9 @@
+# msens 0.74.1
+
+* `range_check()` no longer counts a vertex less than a metre over a grid line as a missed cell (one valid ray range in
+  5,664 species failed for vertices half a metre over). Ten metres over still fails.
+* `ranges_build()` tries a species again when its stored check did not pass; before, the failure was kept until the source changed.
+
 # msens 0.74.0
 
 * IUCN Red List ranges have their own rules (`R/iucn.R`), used by the rewritten IUCN ingest:

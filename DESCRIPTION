@@ -1,7 +1,7 @@
 Package: msens
 Type: Package
 Title: R library of functions for mapping marine sensitivities, sponsored by MMA (formerly BOEM)
-Version: 0.74.0
+Version: 0.74.1
 URL: https://github.com/MarineSensitivity/msens, http://marinesensitivity.org/msens
 BugReports: https://github.com/MarineSensitivity/msens/issues
 Authors@R: 
