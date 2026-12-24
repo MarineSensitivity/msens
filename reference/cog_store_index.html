@@ -16,7 +16,7 @@ per-object form is the difference between seconds and hours."><script async src=
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,8 +53,8 @@ per-object form is the difference between seconds and hours.</p>
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cog_store_index</span><span class="op">(</span></span>
 <span>  grid_id <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  bucket <span class="op">=</span> <span class="st">"s3://oceanmetrics.io-public/marine-atlas"</span>,</span>
-<span>  aws <span class="op">=</span> <span class="st">"aws"</span></span>
+<span>  root <span class="op">=</span> <span class="st">"marine-atlas"</span>,</span>
+<span>  base <span class="op">=</span> <span class="fu"><a href="atlas_bases.html">atlas_bases</a></span><span class="op">(</span><span class="op">)</span><span class="op">$</span><span class="va">store</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -66,17 +66,23 @@ per-object form is the difference between seconds and hours.</p>
 <dd><p>restrict to one grid's prefix, or <code>NULL</code> for the whole store</p></dd>
 
 
-<dt id="arg-bucket">bucket<a class="anchor" aria-label="anchor" href="#arg-bucket"></a></dt>
-<dd><p>S3 URI of the atlas root</p></dd>
+<dt id="arg-root">root<a class="anchor" aria-label="anchor" href="#arg-root"></a></dt>
+<dd><p>key prefix of the atlas root in the store</p></dd>
 
 
-<dt id="arg-aws">aws<a class="anchor" aria-label="anchor" href="#arg-aws"></a></dt>
-<dd><p>path to the <code>aws</code> CLI</p></dd>
+<dt id="arg-base">base<a class="anchor" aria-label="anchor" href="#arg-base"></a></dt>
+<dd><p>the store's HTTPS base (<code><a href="atlas_bases.html">atlas_bases()</a></code><code>$store</code>)</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>character vector of <code>content_hash</code> values already present</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The listing is <code><a href="storage_list.html">storage_list()</a></code>'s: the storage host's JSON listing, or the R2 remote of <code>rclone</code> on a
+machine that has one. A prefix that does not exist yet (the state before the first publish) is an
+empty store, not an error.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

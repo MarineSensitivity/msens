@@ -12,7 +12,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -560,7 +560,21 @@
           <code><a href="attach_atlas.html">attach_atlas()</a></code>
 
         </dt>
-        <dd>Configure a DuckDB connection to read the marine-atlas release from S3</dd>
+        <dd>Configure a DuckDB connection to read the marine-atlas release</dd>
+
+        <dt>
+
+          <code><a href="model_cell_urls.html">model_cell_urls()</a></code>
+
+        </dt>
+        <dd>The files of a release's <code>model_cell</code>, one per model</dd>
+
+        <dt>
+
+          <code><a href="model_cell_view_sql.html">model_cell_view_sql()</a></code>
+
+        </dt>
+        <dd>SQL of the <code>model_cell</code> view</dd>
 
         <dt>
 
@@ -1197,6 +1211,27 @@
 
         <dt>
 
+          <code><a href="stac_api_items.html">stac_api_items()</a></code>
+
+        </dt>
+        <dd>The STAC Items the API serves from rows of <code><a href="../reference/stac_api_items_sql.html">stac_api_items_sql()</a></code></dd>
+
+        <dt>
+
+          <code><a href="stac_api_items_sql.html">stac_api_items_sql()</a></code>
+
+        </dt>
+        <dd>SQL of the per-model STAC Items of one dataset, for the STAC API</dd>
+
+        <dt>
+
+          <code><a href="stac_areas.html">stac_areas()</a></code>
+
+        </dt>
+        <dd>Area Objects (<code>sdm:areas</code>) of a dataset or a model, from a table of areas</dd>
+
+        <dt>
+
           <code><a href="stac_build.html">stac_build()</a></code>
 
         </dt>
@@ -1239,10 +1274,24 @@
 
         <dt>
 
+          <code><a href="stac_mask_areas.html">stac_mask_areas()</a></code>
+
+        </dt>
+        <dd>Mask areas of the merged dataset, from the <code>is_mask</code> flag of the <code>dataset</code> table</dd>
+
+        <dt>
+
           <code><a href="stac_model_cell_item.html">stac_model_cell_item()</a></code>
 
         </dt>
         <dd>Model-surface Item for a (DuckDB-backed) dataset</dd>
+
+        <dt>
+
+          <code><a href="stac_reviews.html">stac_reviews()</a></code>
+
+        </dt>
+        <dd>Review Objects (<code>sdm:reviews</code>) of a dataset or a model, from a table of reviews</dd>
 
         <dt>
 
@@ -1264,6 +1313,13 @@
 
         </dt>
         <dd>Seasonal per-species Item from the NCCOS season-COG metadata</dd>
+
+        <dt>
+
+          <code><a href="stac_unlisted.html">stac_unlisted()</a></code>
+
+        </dt>
+        <dd>Datasets a release uses but does not offer</dd>
 
         <dt>
 
@@ -1292,6 +1348,20 @@
 
         </dt>
         <dd>Base URLs of every host the project serves from</dd>
+
+        <dt>
+
+          <code><a href="atlas_bucket.html">atlas_bucket()</a></code>
+
+        </dt>
+        <dd>The <code>s3://</code> URI of the store bucket (the S3-compatible API of R2)</dd>
+
+        <dt>
+
+          <code><a href="store_http.html">store_http()</a></code>
+
+        </dt>
+        <dd>Map an <code>s3://</code> atlas path to its HTTPS URL on the store</dd>
 
         <dt>
 
@@ -1937,6 +2007,13 @@
 
         <dt>
 
+          <code><a href="cell_runs.html">cell_runs()</a></code>
+
+        </dt>
+        <dd>Runs of consecutive cell ids</dd>
+
+        <dt>
+
           <code><a href="cells_in_polygon_grid.html">cells_in_polygon_grid()</a></code>
 
         </dt>
@@ -2000,6 +2077,13 @@
 
         <dt>
 
+          <code><a href="grid_area_km2.html">grid_area_km2()</a></code>
+
+        </dt>
+        <dd>Area of every cell of a longitude-latitude grid</dd>
+
+        <dt>
+
           <code><a href="grid_for_con.html">grid_for_con()</a></code>
 
         </dt>
@@ -2018,6 +2102,41 @@
 
         </dt>
         <dd>Precompute IDW weights from a shared source grid to hex centroids</dd>
+
+        <dt>
+
+          <code><a href="iucn_code_label.html">iucn_code_label()</a></code>
+
+        </dt>
+        <dd>Label an IUCN range code</dd>
+
+        <dt>
+
+          <code><a href="iucn_in_mask.html">iucn_in_mask()</a></code>
+
+        </dt>
+        <dd>Is an IUCN range part inside the mask that constrains a distribution model?</dd>
+
+        <dt>
+
+          <code><a href="iucn_match_worms.html">iucn_match_worms()</a></code>
+
+        </dt>
+        <dd>Match IUCN taxa to accepted WoRMS AphiaIDs</dd>
+
+        <dt>
+
+          <code><a href="iucn_range_codes.html">iucn_range_codes()</a></code>
+
+        </dt>
+        <dd>IUCN range attribute codes</dd>
+
+        <dt>
+
+          <code><a href="iucn_taxon_level.html">iucn_taxon_level()</a></code>
+
+        </dt>
+        <dd>What rank an IUCN taxon is: species, subspecies or subpopulation</dd>
 
         <dt>
 
@@ -2140,6 +2259,34 @@
 
         <dt>
 
+          <code><a href="range_area_km2.html">range_area_km2()</a></code>
+
+        </dt>
+        <dd>Area of longitude-latitude polygons on the sphere, by arithmetic</dd>
+
+        <dt>
+
+          <code><a href="range_build.html">range_build()</a></code>
+
+        </dt>
+        <dd>Build and check every product of one species' range</dd>
+
+        <dt>
+
+          <code><a href="range_cells.html">range_cells()</a></code>
+
+        </dt>
+        <dd>The grid cells a set of polygons overlaps</dd>
+
+        <dt>
+
+          <code><a href="range_check.html">range_check()</a></code>
+
+        </dt>
+        <dd>Check a range's pixels against its polygons</dd>
+
+        <dt>
+
           <code><a href="range_constrain_sql.html">range_constrain_sql()</a></code>
 
         </dt>
@@ -2154,10 +2301,59 @@
 
         <dt>
 
+          <code><a href="range_path.html">range_path()</a></code>
+
+        </dt>
+        <dd>Where the products of one species are</dd>
+
+        <dt>
+
+          <code><a href="range_pmtiles_check.html">range_pmtiles_check()</a></code>
+
+        </dt>
+        <dd>Check a range's vector tiles against their source</dd>
+
+        <dt>
+
           <code><a href="range_region_sql.html">range_region_sql()</a></code>
 
         </dt>
         <dd>SQL for the counts the regional test needs</dd>
+
+        <dt>
+
+          <code><a href="ranges_build.html">ranges_build()</a></code>
+
+        </dt>
+        <dd>Build the products of many species, in parallel, once per version of their source</dd>
+
+        <dt>
+
+          <code><a href="ranges_compare.html">ranges_compare()</a></code>
+
+        </dt>
+        <dd>Compare the mask of the range store with an earlier merge input, species by species</dd>
+
+        <dt>
+
+          <code><a href="ranges_db.html">ranges_db()</a></code>
+
+        </dt>
+        <dd>The pixels of a release in one DuckDB</dd>
+
+        <dt>
+
+          <code><a href="ranges_index.html">ranges_index()</a></code>
+
+        </dt>
+        <dd>Inventory and fingerprint every species of range GeoPackages</dd>
+
+        <dt>
+
+          <code><a href="ranges_write_dist.html">ranges_write_dist()</a></code>
+
+        </dt>
+        <dd>Write the merge input of a release from the range store</dd>
 
         <dt>
 
@@ -2171,7 +2367,7 @@
           <code><a href="s3_list_all.html">s3_list_all()</a></code>
 
         </dt>
-        <dd>List every object under a prefix</dd>
+        <dd>List every object under a prefix (deprecated: use <code><a href="../reference/storage_list.html">storage_list()</a></code>)</dd>
 
         <dt>
 
@@ -2210,10 +2406,31 @@
 
         <dt>
 
+          <code><a href="storage_folders.html">storage_folders()</a></code>
+
+        </dt>
+        <dd>The sub-folders of one folder of the store</dd>
+
+        <dt>
+
+          <code><a href="storage_list.html">storage_list()</a></code>
+
+        </dt>
+        <dd>List the objects under a prefix of the store</dd>
+
+        <dt>
+
           <code><a href="storage_page.html">storage_page()</a></code>
 
         </dt>
         <dd>One self-contained storage index page</dd>
+
+        <dt>
+
+          <code><a href="store_rclone.html">store_rclone()</a></code>
+
+        </dt>
+        <dd>The <code>rclone</code> remote of the store, when this machine has one</dd>
 
         <dt>
 
@@ -2238,10 +2455,38 @@
 
         <dt>
 
+          <code><a href="unzip_checked.html">unzip_checked()</a></code>
+
+        </dt>
+        <dd>Unpack a download only when it is whole</dd>
+
+        <dt>
+
           <code><a href="view_zoom.html">view_zoom()</a></code>
 
         </dt>
         <dd>Zoom that frames a given angular radius</dd>
+
+        <dt>
+
+          <code><a href="worms_is_marine_ok.html">worms_is_marine_ok()</a></code>
+
+        </dt>
+        <dd>Is a WoRMS record marine?</dd>
+
+        <dt>
+
+          <code><a href="worms_lookup.html">worms_lookup()</a></code>
+
+        </dt>
+        <dd>Ask the WoRMS web service about names the local WoRMS export lacks</dd>
+
+        <dt>
+
+          <code><a href="worms_pick.html">worms_pick()</a></code>
+
+        </dt>
+        <dd>Take a WoRMS answer only when it is the same name</dd>
 
         <dt>
 

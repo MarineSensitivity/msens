@@ -12,7 +12,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -45,7 +45,16 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">stac_dataset_collection</span><span class="op">(</span><span class="va">ds</span>, <span class="va">cfg</span>, item_files <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">stac_dataset_collection</span><span class="op">(</span></span>
+<span>  <span class="va">ds</span>,</span>
+<span>  <span class="va">cfg</span>,</span>
+<span>  item_files <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  sdm_version <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1.1.0"</span>, <span class="st">"1.0.0"</span><span class="op">)</span>,</span>
+<span>  areas <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  reviews <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  unlisted <span class="op">=</span> <span class="fu"><a href="stac_unlisted.html">stac_unlisted</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -58,6 +67,18 @@
 
 <dt id="arg-cfg">cfg<a class="anchor" aria-label="anchor" href="#arg-cfg"></a></dt>
 <dd><p>config from <code><a href="stac_cfg.html">stac_cfg()</a></code></p></dd>
+
+
+<dt id="arg-item-files">item_files<a class="anchor" aria-label="anchor" href="#arg-item-files"></a></dt>
+<dd><p>file names of the Collection's Items, linked as <code>./&lt;file&gt;</code></p></dd>
+
+
+<dt id="arg-check-sdm-version-areas-reviews">check, sdm_version, areas, reviews<a class="anchor" aria-label="anchor" href="#arg-check-sdm-version-areas-reviews"></a></dt>
+<dd><p>passed to <code><a href="stac_sdm_props.html">stac_sdm_props()</a></code></p></dd>
+
+
+<dt id="arg-unlisted">unlisted<a class="anchor" aria-label="anchor" href="#arg-unlisted"></a></dt>
+<dd><p>datasets a release uses but does not offer (<code><a href="stac_unlisted.html">stac_unlisted()</a></code>): no CC-BY licence</p></dd>
 
 </dl></div>
     <div class="section level2">

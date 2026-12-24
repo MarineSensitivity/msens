@@ -18,7 +18,7 @@ interval, a datacube temporal/season dimension enumerates them."><script async s
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,11 @@ interval, a datacube temporal/season dimension enumerates them.</p>
 <span>  mdl_key_ex <span class="op">=</span> <span class="cn">NA_character_</span>,</span>
 <span>  id_field <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mdl_key"</span>, <span class="st">"mdl_seq"</span><span class="op">)</span>,</span>
 <span>  cog_ex <span class="op">=</span> <span class="cn">NA_character_</span>,</span>
-<span>  has_native_asset <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  has_native_asset <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  sdm_version <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1.1.0"</span>, <span class="st">"1.0.0"</span><span class="op">)</span>,</span>
+<span>  areas <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  reviews <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -104,10 +108,24 @@ table of per-model COG / PMTiles files in the content-addressed store); a raster
 then gets one <code>native_asset</code> asset linking it. <code>FALSE</code> (default) emits no per-model file asset
 rather than a dead link. <code><a href="stac_build.html">stac_build()</a></code> sets it from the release's tables.</p></dd>
 
+
+<dt id="arg-check-sdm-version-areas-reviews">check, sdm_version, areas, reviews<a class="anchor" aria-label="anchor" href="#arg-check-sdm-version-areas-reviews"></a></dt>
+<dd><p>passed to <code><a href="stac_sdm_props.html">stac_sdm_props()</a></code></p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>STAC Item as a list</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The data asset is a table keyed by <code>cell_id</code>, with no geometry column. With
+<code>sdm_version = "1.1.0"</code> it says so in the fields that version added for such a table:
+<code>sdm:spatial_key</code> (<code>column</code> <code>cell_id</code>, <code>scheme</code> <code>grid</code>, <code>href</code> the release's <code>tables/cell.parquet</code>,
+which holds the centre and the attributes of every cell under the same <code>cell_id</code>) and
+<code>sdm:value_column</code> (<code>val</code>). With <code>"1.0.0"</code> it keeps the stand-in that version was published
+with, <code>table:primary_geometry</code> naming <code>cell_id</code>. The registry asset of a legacy release maps a
+model to its COG and holds no surface, so it carries neither.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -24,7 +24,7 @@ share is separate — see cells_pct_marine()."><script async src="https://www.go
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -70,7 +70,8 @@ share is separate — see <code><a href="cells_pct_marine.html">cells_pct_marine
 <span>  cover <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  min_coverage <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  max_vertices <span class="op">=</span> <span class="fl">1000</span>,</span>
-<span>  exact <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  exact <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  make_valid <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -120,6 +121,11 @@ any-overlap case (default <code>FALSE</code>). By default the flat case
 touches path, which yields an identical cell set; set <code>TRUE</code> for the
 boundary-exact coverage&gt;0 behavior. <code>cover=TRUE</code> or <code>min_coverage&gt;0</code> always
 use the exact path.</p></dd>
+
+
+<dt id="arg-make-valid">make_valid<a class="anchor" aria-label="anchor" href="#arg-make-valid"></a></dt>
+<dd><p>repair the polygons first (default). <code>FALSE</code> when the caller already did: on the
+largest ranges the repair costs more than the rasterizing.</p></dd>
 
 </dl></div>
     <div class="section level2">

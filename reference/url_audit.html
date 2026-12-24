@@ -12,7 +12,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -62,7 +62,7 @@
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>a data frame with <code>url</code>, <code>host</code> and <code>class</code></p>
+    <p>a data frame with <code>url</code>, <code>host</code>, <code>class</code> and <code>retired</code></p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -80,6 +80,9 @@ fragment ignored, case-insensitive), or a directory URL (ends in <code>/</code>)
 extension) and on <code>marinesensitivity.org</code> itself.</p></li>
 <li><p><code>external</code>: anything else (other organisations' hosts).</p></li>
 </ul><p><code>NA</code> input gives class <code>NA</code>.</p>
+<p>The column <code>retired</code> flags a URL under the origin the store had on AWS until 2026-12
+(<code>s3.us-east-1.amazonaws.com/oceanmetrics.io-public</code>). Such a URL still classifies as <code>store</code> (it
+is not served by the VM), but it stops answering when that bucket is deleted.</p>
     </div>
 
     <div class="section level2">
@@ -89,9 +92,9 @@ extension) and on <code>marinesensitivity.org</code> itself.</p></li>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                                                                    url</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 https://file.marinesensitivity.org/pmtiles/v9/rng_iucn/1.pmtiles?v=1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2           https://file.marinesensitivity.org/stac/v9/collection.json</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                         host   class</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 file.marinesensitivity.org vm_bulk</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 file.marinesensitivity.org    page</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                         host   class retired</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 file.marinesensitivity.org vm_bulk   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 file.marinesensitivity.org    page   FALSE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

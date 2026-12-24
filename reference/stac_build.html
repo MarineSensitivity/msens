@@ -18,7 +18,7 @@ Items) under dir_out."><script async src="https://www.googletagmanager.com/gtag/
 
     <a class="navbar-brand me-2" href="../index.html">msens</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.68.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.74.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,12 @@ Items) under <code>dir_out</code>.</p>
 <span>  nc_csv <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  con <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  model_asset <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  has_native_asset <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  has_native_asset <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  validate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"warn"</span><span class="op">)</span>,</span>
+<span>  sdm_version <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1.1.0"</span>, <span class="st">"1.0.0"</span><span class="op">)</span>,</span>
+<span>  areas <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  reviews <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  unlisted <span class="op">=</span> <span class="fu"><a href="stac_unlisted.html">stac_unlisted</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -100,6 +105,44 @@ example tile links. <code>NULL</code> builds the catalog without those links. Ig
 vector dataset Item links it (see <code><a href="stac_model_cell_item.html">stac_model_cell_item()</a></code>). <code>NULL</code> (default) checks the connection
 for a <code>native_asset</code> table. A legacy release's local database has none even when the pointer table is
 published (v7, v7b since 2026-10-02): pass <code>TRUE</code> there and its Items link it beside <code>model_asset.parquet</code>.</p></dd>
+
+
+<dt id="arg-validate">validate<a class="anchor" aria-label="anchor" href="#arg-validate"></a></dt>
+<dd><p>the validation gate. Every Item and Collection that uses the <code>sdm</code> extension is
+validated, as the JSON text about to be written, with <code><a href="https://oceanmetrics.io/stacsdm4r/reference/sdm_validate.html" class="external-link">stacsdm4r::sdm_validate()</a></code> against the
+schema of <code>sdm_version</code> (bundled with <code>stacsdm4r</code>: no network).
+<code>"error"</code> (default) stops with one line per problem (file, JSON pointer, message) and writes
+NOTHING; <code>"warn"</code> gives the same summary as a warning and writes the catalog anyway. The root
+Catalog and the version Collection carry no <code>sdm:</code> field and do not declare the extension:
+<code>sdm_validate()</code> reports them as not applicable and the gate leaves them alone.
+The condition raised has the class <code>msens_stac_invalid</code> and carries the problems as a data
+frame in <code>$errors</code> (<code>file</code>, <code>pointer</code>, <code>message</code>).</p></dd>
+
+
+<dt id="arg-sdm-version">sdm_version<a class="anchor" aria-label="anchor" href="#arg-sdm-version"></a></dt>
+<dd><p>version of the <code>sdm</code> extension the catalog is written in: <code>"1.1.0"</code> (default,
+the released one) or <code>"1.0.0"</code> (the catalog as published until msens 0.72.0, byte for byte).
+Under <code>"1.1.0"</code> every Item and dataset Collection names the 1.1.0 identifier, the keyed data
+asset carries <code>sdm:spatial_key</code> and <code>sdm:value_column</code> (see <code><a href="stac_model_cell_item.html">stac_model_cell_item()</a></code>), a
+<code>temporal_res</code> of <code>annual</code> is valid, and <code>sdm:areas</code> / <code>sdm:reviews</code> are written.</p></dd>
+
+
+<dt id="arg-areas-reviews">areas, reviews<a class="anchor" aria-label="anchor" href="#arg-areas-reviews"></a></dt>
+<dd><p>optional tables of the areas that limit a dataset's models and of expert
+reviews, one row each (columns in <code><a href="stac_areas.html">stac_areas()</a></code> and <code><a href="stac_reviews.html">stac_reviews()</a></code>); <code>NULL</code> writes none
+but the mask layers below. The rows of a dataset that name no model (<code>mdl_key</code> missing) go on
+its Collection and on its model-surface Item. Only with <code>sdm_version = "1.1.0"</code>.
+What a release itself records is written without being asked: the datasets its <code>dataset</code>
+table flags <code>is_mask</code> become the <code>mask</code> areas of the merged dataset <code>ms_merge</code>
+(<code><a href="stac_mask_areas.html">stac_mask_areas()</a></code>). Nothing else in the release tables says where a model was limited
+(no FAO areas, no WoRMS distributions, no regional patches), so any other area, and every
+review, has to come through these two arguments.</p></dd>
+
+
+<dt id="arg-unlisted">unlisted<a class="anchor" aria-label="anchor" href="#arg-unlisted"></a></dt>
+<dd><p>datasets the release uses but does not offer (default <code><a href="stac_unlisted.html">stac_unlisted()</a></code>): their
+Collection is written, because mask areas refer to it, but nothing links to it and it has no Items.
+<code><a href="https://rdrr.io/r/base/character.html" class="external-link">character()</a></code> lists every dataset, as releases did before msens 0.74.0.</p></dd>
 
 </dl></div>
     <div class="section level2">
