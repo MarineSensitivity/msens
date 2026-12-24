@@ -12,7 +12,7 @@ url_audit(urls, bases = atlas_bases())
 \item{bases}{named list from \code{\link[=atlas_bases]{atlas_bases()}}}
 }
 \value{
-a data frame with \code{url}, \code{host} and \code{class}
+a data frame with \code{url}, \code{host}, \code{class} and \code{retired}
 }
 \description{
 Pure string work, vectorised, no network. Each URL is one of:
@@ -34,6 +34,10 @@ extension) and on \code{marinesensitivity.org} itself.
 }
 
 \code{NA} input gives class \code{NA}.
+
+The column \code{retired} flags a URL under the origin the store had on AWS until 2026-12
+(\verb{s3.us-east-1.amazonaws.com/oceanmetrics.io-public}). Such a URL still classifies as \code{store} (it
+is not served by the VM), but it stops answering when that bucket is deleted.
 }
 \examples{
 url_audit(c("https://file.marinesensitivity.org/pmtiles/v9/rng_iucn/1.pmtiles?v=1",

@@ -11,7 +11,8 @@ cells_from_ranges(
   cover = FALSE,
   min_coverage = 0,
   max_vertices = 1000,
-  exact = FALSE
+  exact = FALSE,
+  make_valid = TRUE
 )
 }
 \arguments{
@@ -44,6 +45,9 @@ any-overlap case (default \code{FALSE}). By default the flat case
 touches path, which yields an identical cell set; set \code{TRUE} for the
 boundary-exact coverage>0 behavior. \code{cover=TRUE} or \code{min_coverage>0} always
 use the exact path.}
+
+\item{make_valid}{repair the polygons first (default). \code{FALSE} when the caller already did: on the
+largest ranges the repair costs more than the rasterizing.}
 }
 \value{
 a tibble \verb{(cell_id integer, val double)}; empty if no overlap

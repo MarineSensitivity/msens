@@ -136,28 +136,17 @@ content_url <- function(grid_id, content_hash, base = atlas_base_url(), ext = "t
 #' rather than a HEAD request per model — at ~30k models per release the
 #' per-object form is the difference between seconds and hours.
 #'
+#' The listing is [storage_list()]'s: the storage host's JSON listing, or the R2 remote of `rclone` on a
+#' machine that has one. A prefix that does not exist yet (the state before the first publish) is an
+#' empty store, not an error.
+#'
 #' @param grid_id restrict to one grid's prefix, or `NULL` for the whole store
-#' @param bucket S3 URI of the atlas root
-#' @param aws path to the `aws` CLI
+#' @param root key prefix of the atlas root in the store
+#' @param base the store's HTTPS base ([atlas_bases()]`$store`)
 #' @return character vector of `content_hash` values already present
 #' @export
 #' @concept cog_store
-cog_store_index <- function(grid_id = NULL,
-                            bucket = "s3://oceanmetrics.io-public/marine-atlas",
-                            aws = "aws") {
-  pre <- if (is.null(grid_id)) sprintf("%s/cog/", bucket) else sprintf("%s/cog/%s/", bucket, grid_id)
-  out <- suppressWarnings(system2(aws, c("s3", "ls", "--recursive", shQuote(pre)),
-                                  stdout = TRUE, stderr = TRUE))
-  # `aws s3 ls` exits 1 with NO output when the prefix simply does not exist yet,
-  # which is the normal state before the first publish -- an empty store, not a
-  # failure. Only a non-zero exit that actually said something is an error.
-  txt <- out[nzchar(trimws(out))]
-  if (!is.null(attr(out, "status")) && attr(out, "status") != 0) {
-    if (length(txt))
-      stop(sprintf("listing '%s' failed: %s", pre, paste(utils::tail(txt, 3), collapse = " ")),
-           call. = FALSE)
-    return(character())
-  }
-  keys <- sub("^.*\\s+", "", out[nzchar(out)])
-  unique(sub("\\.[^.]*$", "", basename(keys[grepl("\\.tif$", keys)])))
+cog_store_index <- function(grid_id = NULL, root = "marine-atlas", base = atlas_bases()$store) {
+  pre <- if (is.null(grid_id)) "cog/" else sprintf("cog/%s/", grid_id)
+  .store_hashes(pre, "\\.tif$", root, base)
 }

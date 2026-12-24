@@ -1,0 +1,80 @@
+{
+  "type": "Collection",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/version/v1.2.0/schema.json"],
+  "id": "msens-v11",
+  "title": "MarineSensitivity SDMs, v11",
+  "description": "Species distribution / sensitivity model products for MarineSensitivity v11, one child Collection per source dataset.",
+  "license": "CC-BY-4.0",
+  "version": "v11",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [-180, -18, 180, 75]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        ["2019-01-01T00:00:00Z", null]
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v11/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./ms_merge/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./am/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./rng_iucn/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./ch_nmfs/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./gm/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./seas/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./ax/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./bm/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./og/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./zz/collection.json"
+    },
+    {
+      "rel": "child",
+      "href": "./nc_atl_birds_dens/collection.json"
+    }
+  ]
+}

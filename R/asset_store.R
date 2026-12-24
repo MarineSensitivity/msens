@@ -332,8 +332,8 @@ asset_catalog_write <- function(x, path) {
 
 #' Read the public catalog
 #'
-#' `assets.parquet` at the atlas root, readable anonymously (the bucket denies anonymous listing,
-#' which is why "already stored?" is an anti-join against this file and not an `aws s3 ls`).
+#' `assets.parquet` at the atlas root, readable anonymously ("already stored?" is an anti-join against
+#' this file, one read, and not a listing of the store).
 #'
 #' @param base atlas base URL ([atlas_base_url()]) or a local directory
 #' @return the validated catalog

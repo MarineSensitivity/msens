@@ -3,6 +3,10 @@
 # PAGES, not objects: a directory of 20,000 files is one page, while a tree of
 # 17,765 Hive partition DIRECTORIES would be 17,765 pages nobody reads.
 
+# the generator is retired (the storage host lists folders itself, 2026-11-13); its golden pages name the S3 origin
+local_s3_origin <- function(env = parent.frame())
+  withr::local_envvar(MSENS_STORE_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public", .local_envir = env)
+
 objs <- function(extra = NULL) rbind(data.frame(
   key = c("marine-atlas/latest.txt",
           "marine-atlas/versions.json",
@@ -22,6 +26,7 @@ hive <- function(n) data.frame(
   size = 1e6, stringsAsFactors = FALSE)
 
 test_that("a directory of many FILES is browsable - it is only one page", {
+  local_s3_origin()
   ix <- build_storage_index(objs())
   expect_true("marine-atlas/cog/index.html" %in% ix$key)
   expect_true("marine-atlas/cog/global05/index.html" %in% ix$key)
@@ -32,6 +37,7 @@ test_that("a directory of many FILES is browsable - it is only one page", {
 })
 
 test_that("a tree of many DIRECTORIES is listed but not expanded", {
+  local_s3_origin()
   ix <- build_storage_index(objs(hive(600)), max_child_dirs = 500)
   expect_false(any(grepl("mdl_id=", ix$key)))          # no page PER partition
   # ...but the crowded directory itself IS browsable: one page listing them all
@@ -46,6 +52,7 @@ test_that("a tree of many DIRECTORIES is listed but not expanded", {
 })
 
 test_that("a multi-file directory under a crowded parent is labelled, not dead-linked", {
+  local_s3_origin()
   multi <- rbind(hive(600), data.frame(
     key = c("marine-atlas/v8/serve/model_cell/mdl_id=1/data_1.parquet"),
     size = 1e6, stringsAsFactors = FALSE))
@@ -55,11 +62,13 @@ test_that("a multi-file directory under a crowded parent is labelled, not dead-l
 })
 
 test_that("a tree just under the threshold IS expanded", {
+  local_s3_origin()
   ix <- build_storage_index(objs(hive(3)), max_child_dirs = 500)
   expect_true("marine-atlas/v8/serve/model_cell/mdl_id=1/index.html" %in% ix$key)
 })
 
 test_that("generated pages and directory markers are never indexed", {
+  local_s3_origin()
   ix <- build_storage_index(objs())
   expect_false(any(grepl("index\\.html</a>", ix$html)))
   root <- ix$html[ix$key == "marine-atlas/index.html"]
@@ -67,6 +76,7 @@ test_that("generated pages and directory markers are never indexed", {
 })
 
 test_that("huge directories are capped with an explicit note", {
+  local_s3_origin()
   many <- data.frame(key = sprintf("marine-atlas/native/am/f%04d.tif", 1:50),
                      size = 1e5, stringsAsFactors = FALSE)
   ix <- build_storage_index(objs(many), max_rows = 10)
@@ -75,6 +85,7 @@ test_that("huge directories are capped with an explicit note", {
 })
 
 test_that("folder links go to the browse host, file links to the object host", {
+  local_s3_origin()
   ix <- build_storage_index(objs())
   root <- ix$html[ix$key == "marine-atlas/index.html"]
   expect_match(root, "https://storage\\.marinesensitivity\\.org/marine-atlas/v8/")
@@ -82,6 +93,7 @@ test_that("folder links go to the browse host, file links to the object host", {
 })
 
 test_that("pages are self-contained and empty input is not an error", {
+  local_s3_origin()
   h <- storage_page("t", "s", "<p>x</p>", "c")
   expect_match(h, "<style>")
   expect_false(grepl("<link[^>]+stylesheet", h))
@@ -91,6 +103,7 @@ test_that("pages are self-contained and empty input is not an error", {
 # ---- ga4 snippet -------------------------------------------------------------
 
 test_that("ga4_id = NULL leaves the page byte-identical to what 0.50.0 emitted", {
+  local_s3_origin()
   tmp <- tempfile(); on.exit(unlink(tmp))
   md5 <- function(x) { writeBin(charToRaw(x), tmp); unname(tools::md5sum(tmp)) }
   # digests recorded from the pre-ga4_id code
@@ -101,6 +114,7 @@ test_that("ga4_id = NULL leaves the page byte-identical to what 0.50.0 emitted",
 })
 
 test_that("ga4_id adds the gtag snippet with content_group 'storage'", {
+  local_s3_origin()
   pg <- storage_page("t", ga4_id = "G-TEST123")
   expect_match(pg, "googletagmanager.com/gtag/js?id=G-TEST123", fixed = TRUE)
   expect_match(pg, "gtag('config','G-TEST123',{content_group:'storage'})", fixed = TRUE)
@@ -115,6 +129,7 @@ test_that("ga4_id adds the gtag snippet with content_group 'storage'", {
 # ---- linking rule (regression): files -> object store, folders -> browse host --
 
 test_that("file links use obj_url; folder and breadcrumb links use site_url", {
+  local_s3_origin()
   site <- "https://site.test"; obj <- "https://obj.test/bucket"
   o <- data.frame(
     key  = c("top.json",                                  # a file at the root

@@ -44,6 +44,8 @@
 #'   touches path, which yields an identical cell set; set `TRUE` for the
 #'   boundary-exact coverage>0 behavior. `cover=TRUE` or `min_coverage>0` always
 #'   use the exact path.
+#' @param make_valid repair the polygons first (default). `FALSE` when the caller already did: on the
+#'   largest ranges the repair costs more than the rasterizing.
 #' @return a tibble `(cell_id integer, val double)`; empty if no overlap
 #' @examples
 #' \dontrun{
@@ -54,13 +56,15 @@
 #' @concept ingest
 #' @importFrom tibble tibble
 cells_from_ranges <- function(x, cellid_tif, value = 100, cover = FALSE,
-                              min_coverage = 0, max_vertices = 1000, exact = FALSE) {
+                              min_coverage = 0, max_vertices = 1000, exact = FALSE,
+                              make_valid = TRUE) {
   stopifnot(file.exists(cellid_tif),
             requireNamespace("sf", quietly = TRUE))
   # range polygons are often invalid under s2 (duplicate vertices, self-touch);
   # make-valid with the planar GEOS engine, which tolerates that "funk"
   op <- sf::sf_use_s2(FALSE); on.exit(sf::sf_use_s2(op), add = TRUE)
-  x <- sf::st_make_valid(sf::st_as_sf(x))
+  x <- sf::st_as_sf(x)
+  if (make_valid) x <- sf::st_make_valid(x)
 
   # fast path (DEFAULT for the flat-value / any-overlap case): terra::rasterize by
   # "touches" — the cells a range overlaps, no per-cell coverage math. ~2x faster than

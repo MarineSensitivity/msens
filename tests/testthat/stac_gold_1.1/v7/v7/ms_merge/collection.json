@@ -1,0 +1,71 @@
+{
+  "type": "Collection",
+  "stac_version": "1.0.0",
+  "stac_extensions": ["https://stac-extensions.github.io/version/v1.2.0/schema.json", "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json", "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"],
+  "id": "msens-v7-ms_merge",
+  "title": "Merged models",
+  "description": "merged",
+  "license": "CC-BY-4.0",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [-180, -18, 180, 75]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        ["2026-01-01T00:00:00Z", null]
+      ]
+    }
+  },
+  "version": "v7",
+  "deprecated": false,
+  "sdm:response_type": "suitability",
+  "sdm:method": "derived_merge",
+  "sdm:source_authority": "MarineSensitivity",
+  "sdm:temporal_interval": "static",
+  "sdm:value_unit": "percent",
+  "sdm:value_range": [0, 100],
+  "sdm:method_detail": "max / multiplicative merge across contributing datasets",
+  "sdm:areas": [
+    {
+      "roles": ["mask"],
+      "title": "IUCN ranges",
+      "description": "Mask layer of the merged model (is_mask in the release's dataset table): the merged surface of a taxon that has a surface in this dataset is kept only inside the taxon's mask layers.",
+      "scheme": "iucn_range",
+      "href": "https://file.marinesensitivity.org/stac/v7/rng_iucn/collection.json"
+    },
+    {
+      "roles": ["mask"],
+      "title": "BirdLife ranges",
+      "description": "Mask layer of the merged model (is_mask in the release's dataset table): the merged surface of a taxon that has a surface in this dataset is kept only inside the taxon's mask layers.",
+      "scheme": "birdlife_range",
+      "href": "https://file.marinesensitivity.org/stac/v7/bl/collection.json"
+    }
+  ],
+  "item_assets": {
+    "data": {
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "Per-taxon surfaces (GeoParquet of model_cell rows)"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json"
+    },
+    {
+      "rel": "self",
+      "href": "https://file.marinesensitivity.org/stac/v7/ms_merge/collection.json"
+    },
+    {
+      "rel": "item",
+      "href": "./msens-v7-ms_merge-model_cell.json"
+    }
+  ]
+}

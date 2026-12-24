@@ -4,21 +4,18 @@
 \alias{atlas_base_url}
 \title{Base HTTPS URL of the marine-atlas release tree}
 \usage{
-atlas_base_url(
-  bucket = "s3://oceanmetrics.io-public/marine-atlas",
-  region = "us-east-1"
-)
+atlas_base_url(bucket = NULL, region = "us-east-1")
 }
 \arguments{
-\item{bucket}{S3 URI of the atlas root}
+\item{bucket}{S3 URI of the atlas root; \code{NULL} (the default) = \code{\link[=atlas_bases]{atlas_bases()}}\verb{$atlas}, the one setting}
 
-\item{region}{S3 region}
+\item{region}{S3 region (a foreign bucket only)}
 }
 \value{
 an \verb{https://} base URL with no trailing slash
 }
 \description{
-Path-style, because the bucket name contains dots and so breaks
-virtual-hosted-style TLS (see \code{\link[=attach_atlas]{attach_atlas()}} for the same constraint).
+The atlas root on the storage host (\code{\link[=atlas_bases]{atlas_bases()}}\verb{$atlas}). An \verb{s3://} URI of the store's own
+bucket maps there too (\code{\link[=store_http]{store_http()}}).
 }
 \concept{version}

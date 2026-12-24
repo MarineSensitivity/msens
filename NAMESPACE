@@ -58,6 +58,7 @@ export(atlas_access_default)
 export(atlas_allow_access)
 export(atlas_base_url)
 export(atlas_bases)
+export(atlas_bucket)
 export(atlas_is_preview)
 export(atlas_latest)
 export(atlas_manifest)
@@ -85,6 +86,7 @@ export(cell_lonlat)
 export(cell_model_tile_check)
 export(cell_model_tile_sql)
 export(cell_model_tiles)
+export(cell_runs)
 export(cell_stats)
 export(cell_tile_url)
 export(cell_zone_major_sql)
@@ -133,6 +135,7 @@ export(geojson_sfc)
 export(get_species_by_feature)
 export(ggmap_areas)
 export(ggplot_flower)
+export(grid_area_km2)
 export(grid_cellid_url)
 export(grid_for_con)
 export(grid_for_ver)
@@ -149,6 +152,11 @@ export(hex_id_from_lonlat)
 export(hex_id_to_string)
 export(hex_interp_idw)
 export(hex_ocean)
+export(iucn_code_label)
+export(iucn_in_mask)
+export(iucn_match_worms)
+export(iucn_range_codes)
+export(iucn_taxon_level)
 export(lon_span)
 export(lon_span_agg)
 export(manifest_build)
@@ -164,6 +172,8 @@ export(mdl_key_raw)
 export(mean_score)
 export(mec_center)
 export(merge_sql)
+export(model_cell_urls)
+export(model_cell_view_sql)
 export(model_hex_from_weights)
 export(month_day_weights)
 export(ms_apps_script)
@@ -214,9 +224,20 @@ export(publish_cog)
 export(publish_pmtiles)
 export(publish_pmtiles_from_gpkg)
 export(publish_pmtiles_models)
+export(range_area_km2)
+export(range_build)
+export(range_cells)
+export(range_check)
 export(range_constrain_sql)
 export(range_hull)
+export(range_path)
+export(range_pmtiles_check)
 export(range_region_sql)
+export(ranges_build)
+export(ranges_compare)
+export(ranges_db)
+export(ranges_index)
+export(ranges_write_dist)
 export(rarity_class)
 export(region_effort_test)
 export(registry_merge)
@@ -242,19 +263,29 @@ export(species_for_cells)
 export(species_for_zone)
 export(sphere_centroid)
 export(spp_db_con)
+export(stac_api_items)
+export(stac_api_items_sql)
+export(stac_areas)
 export(stac_build)
 export(stac_catalog_alias)
 export(stac_catalog_alias_write)
 export(stac_catalog_register)
 export(stac_cfg)
 export(stac_dataset_collection)
+export(stac_mask_areas)
 export(stac_model_cell_item)
+export(stac_reviews)
 export(stac_root_catalog)
 export(stac_sdm_props)
 export(stac_season_cog_item)
+export(stac_unlisted)
 export(stac_version_collection)
+export(storage_folders)
+export(storage_list)
 export(storage_page)
+export(store_http)
 export(store_publish_gate)
+export(store_rclone)
 export(store_unreferenced)
 export(study_area_views)
 export(study_areas)
@@ -263,6 +294,7 @@ export(tbl_species)
 export(turtle_sql)
 export(unwrap_polygon)
 export(unwrap_ring)
+export(unzip_checked)
 export(url_audit)
 export(url_audit_assert)
 export(validate_manifest)
@@ -277,6 +309,9 @@ export(vgpm_days_in_months)
 export(view_zoom)
 export(widget_png)
 export(wm_rest)
+export(worms_is_marine_ok)
+export(worms_lookup)
+export(worms_pick)
 export(write_atlas_parquet)
 export(write_manifest)
 export(zone_adjust_sql)
@@ -326,19 +361,26 @@ importFrom(dplyr,
   case_when,
   coalesce,
   desc,
+  distinct,
   filter,
+  first,
+  group_by,
   if_else,
   inner_join,
   lag,
   lead,
   left_join,
   mutate,
+  n_distinct,
   pull,
   relocate,
   rename,
   select,
+  summarise,
   summarize,
   tbl,
+  transmute,
+  ungroup,
   where
 )
 importFrom(duckdb,
@@ -428,6 +470,7 @@ importFrom(purrr,
 importFrom(rlang,
   "%||%",
   ":=",
+  .data,
   ensym
 )
 importFrom(rnaturalearth,ne_countries)
@@ -464,6 +507,16 @@ importFrom(sf,
   st_write,
   st_zm
 )
+importFrom(stacsdm4r,
+  sdm_area,
+  sdm_extension,
+  sdm_props,
+  sdm_review,
+  sdm_reviewer,
+  sdm_spatial_key,
+  sdm_taxon,
+  sdm_validate
+)
 importFrom(stats,
   aggregate,
   ecdf,
@@ -498,7 +551,8 @@ importFrom(terra,
 )
 importFrom(tibble,
   as_tibble,
-  tibble
+  tibble,
+  tribble
 )
 importFrom(tidyr,
   replace_na,

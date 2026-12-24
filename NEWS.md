@@ -1,3 +1,160 @@
+# msens 0.74.1
+
+* `range_check()` no longer counts a vertex less than a metre over a grid line as a missed cell (one valid ray range in
+  5,664 species failed for vertices half a metre over). Ten metres over still fails.
+* `ranges_build()` tries a species again when its stored check did not pass; before, the failure was kept until the source changed.
+
+# msens 0.74.0
+
+* IUCN Red List ranges have their own rules (`R/iucn.R`), used by the rewritten IUCN ingest:
+  `iucn_range_codes()` and `iucn_code_label()` for the presence, origin and season of each range part;
+  `iucn_in_mask()`, the one rule for which parts constrain a model (presence Extant, Probably Extant,
+  Possibly Extant); `iucn_match_worms()`, the crosswalk from IUCN taxa to accepted WoRMS AphiaIDs, which
+  leaves an unresolved homonym without an id.
+* One engine turns expert ranges (IUCN, BirdLife, FAO) into checked files per species (`R/ranges.R`):
+  `ranges_index()` counts and fingerprints every species of a source in one read; `ranges_build()` writes
+  GeoParquet, cells, runs of cells and PMTiles for the species whose fingerprint is new and reports each as kept, built
+  or failed; `ranges_db()` holds a release's pixels in one DuckDB. `range_check()` compares pixels with polygons by
+  area, by vertices and by what the geometry repair changed; `range_pmtiles_check()` reads the tiles back.
+  `range_area_km2()` and `grid_area_km2()` measure polygons and cells on the same sphere.
+* `worms_is_marine_ok()` is the one eligibility rule for a non-bird range (WoRMS `isMarine` true), and
+  `iucn_taxon_level()` tells species from subspecies and subpopulations.
+* `worms_lookup()` asks the WoRMS web service for names the local export lacks (seagrass, AlgaeBase species) and keeps
+  every answer in a CSV, so a name is asked once; `worms_pick()` accepts an exact answer, or a phonetic one in the same
+  family, and leaves near spellings to a person.
+* `unzip_checked()` tests an archive before it unpacks it and stops on a truncated one; `ranges_write_dist()` writes the
+  merge input of a release from the store; `ranges_compare()` measures how far a rebuilt range is from the one it replaces.
+* `cells_from_ranges(make_valid = FALSE)` skips the geometry repair for polygons already repaired.
+* The IUCN Red List ranges are no longer offered in the STAC catalog (`stac_unlisted()`): no child link, no Items,
+  and their Collection no longer claims a CC-BY-4.0 licence. The Collection document itself stays, because the
+  merged models' mask areas refer to it.
+
+# msens 0.73.0
+* **R2 is the only store.** Nothing in the package runs the `aws` CLI or defaults to the AWS bucket the
+  store lived in until 2026-12 (`oceanmetrics.io-public`, retired). Every reader goes through the storage
+  host, `atlas_bases()$store` (`https://storage.oceanmetrics.io`, a Cloudflare Worker over R2).
+* `attach_atlas()` reads the whole release over HTTPS with no credentials: `attr(con, "atlas_base")` and
+  `atlas_path()` are `https://` now (were `s3://`), and the `model_cell` view is built from the file list
+  of the new `model_cell_urls()` (the host's folder listing, a thousand partitions a request) because
+  httpfs cannot glob over HTTPS. A query by `mdl_id` still opens one partition. Arguments: `bucket` now
+  defaults to `NULL`; passing an `s3://` URI of the atlas root (with `endpoint`, or `MSENS_S3_ENDPOINT`,
+  and `region`, default `"auto"`) is the explicit opt-in for the S3-compatible API of R2, which reads
+  `model_cell` by a glob with a credential-chain secret. New argument `base`. `anon = TRUE` still means
+  "no `model_cell` view". A listing that fails is a warning, where a missing credential used to fail
+  silently. `atlas_views()` gains `s3_base` and `fetch`; its `region` is ignored.
+* New `model_cell_urls()` and `model_cell_view_sql()`: the files of a release's `model_cell` and the one
+  definition of the view, shared with the release notebook's view database.
+* `storage_list()` lists against the storage host alone. The fallback to `aws s3 ls` is removed, and so
+  is the argument `aws`. The Worker lists one level at a time, so recursion is client-side: one request
+  per folder, every `?cursor=` page, paced (`pace`, default 0.1 s: about ten requests a second) and
+  retried on `429` / `5xx` with the server's `Retry-After` (and on a `400` of a cursor page, which the
+  Worker answers for a transient failure of the bucket listing). On a machine that holds the `rclone` remote
+  of the R2 bucket (new `store_rclone()`: the Ocean Metrics wrapper `om-publish` writes through), a
+  recursive listing is one read-only `rclone lsf -R` instead (`via = "auto"`, the default;
+  `MSENS_STORAGE_LIST=host|rclone|auto` or `options(msens.storage_list = )`). The rclone path gives no
+  `etag`. New `storage_folders()`: the sub-folders of one level.
+* `cog_store_index()` and `native_store_index()` take `root` and `base` in place of `bucket` and `aws`,
+  and list through `storage_list()`.
+* `atlas_bucket()` defaults to the R2 bucket, `s3://oceanmetrics-io-public-enam` (was the AWS bucket).
+  `store_http()` maps both that and the retired AWS name of the store to the storage host, so an old
+  `s3://oceanmetrics.io-public/...` path never resolves to AWS.
+* `s3_list_all()` is deprecated: it lists through `storage_list()` and ignores `aws`.
+* `url_audit()` gains the column `retired` (a URL under the retired AWS origin; its class stays `store`),
+  and the classification no longer follows `atlas_bucket()`. `url_audit_assert()` gains
+  `retired = "allow" | "error"` (default `options(msens.retired_origin = )`, else
+  `MSENS_RETIRED_ORIGIN`, else `"allow"`): with `"error"` a publish stops on any URL that still names the
+  retired origin.
+
+# msens 0.72.0
+* `stac_build()` writes the released version **1.1.0** of the `sdm` STAC extension by default and gains
+  `sdm_version = c("1.1.0", "1.0.0")`. Under `"1.1.0"` every Item and dataset Collection names the identifier
+  `https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json` and is validated against that schema before anything
+  is written. `"1.0.0"` keeps producing the catalog as it was published, byte for byte
+  (`tests/testthat/stac_golden`, 57 files, untouched); `tests/testthat/stac_gold_1.1` pins the same
+  releases in 1.1.0. `stac_sdm_props()`, `stac_dataset_collection()`, `stac_model_cell_item()` and
+  `stac_season_cog_item()` take the same argument. A release that is rebuilt therefore changes identifier:
+  pass `sdm_version = "1.0.0"` to keep the old one.
+* What differs under 1.1.0, besides the identifier: the keyed data asset of a model-surface Item (Parquet
+  keyed by `cell_id`, no geometry column) carries `sdm:spatial_key` (`column` `cell_id`, `scheme` `grid`,
+  `href` the release's `tables/cell.parquet`) and `sdm:value_column` (`val`) in place of the 1.0.0 stand-in
+  `table:primary_geometry: "cell_id"`; a `dataset.temporal_res` of `annual` is valid; and `sdm:areas` and
+  `sdm:reviews` are written. The builder never wrote the deprecated `sdm:h3_resolution`.
+* `sdm:areas` from what a release records: the datasets its `dataset` table flags `is_mask` (expert ranges,
+  critical habitat) become areas with role `mask` on the Collection and the Item of the merged dataset
+  `ms_merge`, with `title` (display name), `scheme` (`iucn_range` for `rng_iucn`; `birdlife_range`,
+  `fws_range`, `swot_dps_range`, `critical_habitat`, `core_area`, `esa_listed_entity` for the other keys msens
+  knows; none for an unknown key), `citation` (the dataset's) and `href` (the mask dataset's own Collection).
+  New `stac_mask_areas()`. No gazetteer reference is written: the release tables hold no place identifiers.
+* Areas and reviews a release does not record come through two new arguments of `stac_build()` and of the
+  node builders, `areas` and `reviews`: plain tables, one row per area or review, by `ds_key` and optionally
+  `mdl_key` (columns in `?stac_areas` and `?stac_reviews`; new `stac_areas()` and `stac_reviews()` turn the
+  rows into Area and Review Objects through `stacsdm4r`). A row that names no model is written on the
+  dataset's Collection and Item; a row that names a model belongs on that model's Item in the STAC API. A
+  review needs its own `date` and a reviewer who is not a contact detail (an `@` is refused). Handing either
+  table over with `sdm_version = "1.0.0"` is an error.
+* New `stac_api_items_sql()`: the `SELECT` behind the per-model Items of the searchable STAC API
+  (`workflows/publish_stac_api.qmd`), so that those Items are valid documents of the extension. Each names
+  the extension's identifier in `stac_extensions`, carries the `sdm:` block the static catalog gives its
+  dataset (the same `stac_sdm_props()`), its taxon as `sdm:taxon` (`scientific_name`, `common_name`,
+  `authorities` from `taxon_authority` / `taxon_id`, `group` from `sp_cat`), and, in 1.1.0, `sdm:areas`
+  (for a merged model, the mask layers its own taxon has a surface in, through `taxon_model`) and
+  `sdm:reviews`. The display hints of a file (`rescale_min`, `rescale_max`, `colormap`) leave the `sdm:`
+  namespace for the `href` of web-map-links links (`xyz`, `tilejson`) built like `cog_tile_url()`, which is
+  where the static catalog has always put them. An asset's media type follows `native_asset.asset_type`
+  (a PMTiles file was labelled a GeoTIFF). New `stac_api_items()` rebuilds, without the server, the Item the
+  API makes from each row, to validate what will be served.
+* Requires `stacsdm4r (>= 0.2.0)`, which bundles the released 1.1.0 specification and adds `sdm_area()`,
+  `sdm_review()` and `sdm_props(areas =, reviews =)`.
+
+# msens 0.71.0
+
+* The STAC builder takes the rules of the `sdm` extension from the new `stacsdm4r` package (a new
+  `Imports`, installed from `oceanmetrics/stacsdm4r`) instead of carrying its own copy: the extension
+  identifier (`stacsdm4r::sdm_extension("1.0.0")`), the `sdm:` block (`stacsdm4r::sdm_props()`), the
+  Taxon Object (`stacsdm4r::sdm_taxon()`) and validation (`stacsdm4r::sdm_validate()`, against the JSON
+  Schema bundled with that package: no network). The catalog `stac_build()` writes is unchanged, byte for
+  byte, and stays on version 1.0.0 of the extension: `tests/testthat/stac_golden` pins 57 files written by
+  0.68.5 (key order, array layout, number formatting).
+* `stac_build()` gains a validation gate, `validate = c("error", "warn")`. Every Item and Collection that
+  uses the `sdm` extension is validated as the JSON text about to be written. `"error"` (the default) stops
+  with one line per problem (file, JSON pointer, message) and writes nothing, so a failed build no longer
+  leaves part of a catalog in `dir_out`; `"warn"` reports the same lines as a warning and writes the catalog
+  anyway. The condition has the class `msens_stac_invalid` and carries the problems as a data frame in
+  `$errors`. What the 1.0.0 schema refuses and the builder used to write silently: a `dataset.temporal_res`
+  other than `static`, `monthly` or `seasonal` (`annual` is new in 1.1.0), and a season in `nc_models.csv`
+  other than `winter`, `spring`, `summer` or `fall`.
+* The gate follows the `sdm_validate()` contract of `stacsdm4r` 0.1.0 (`6ca8480`): the JSON text is
+  validated as written, and a document that is not an SDM document (the root Catalog, the version
+  Collection) is reported `applicable = FALSE` and left alone rather than counted as invalid. A document
+  that uses the extension but names another version of it, or none, is still refused: msens writes 1.0.0.
+  The block and the taxon are built with `sdm_props(check = )` and `sdm_taxon(version = "1.0.0", check = )`.
+* `stac_sdm_props()`, `stac_dataset_collection()`, `stac_model_cell_item()` and `stac_season_cog_item()`
+  gain `check = TRUE`: called directly, they stop on an `sdm:` block the schema refuses (`check = FALSE`
+  returns it as mapped).
+* `stac_season_cog_item(taxon = )` is checked as a Taxon Object: a `group` that is not a string (a logical,
+  for one) is refused, a whole-number authority id is written as an integer (`100000`, where a double was
+  written `1e+05`), and a `NULL` member is dropped instead of written as `null`. `stac_build()` passes no
+  taxon, so its output is not affected.
+
+# msens 0.70.0
+* The default store is the storage host (R2 migration, step 6, 2026-11-13): `atlas_bases()$store` is
+  `https://storage.oceanmetrics.io` (a Cloudflare Worker over R2) unless `MSENS_STORE_BASE` says otherwise, so
+  `atlas_base_url()`, `attach_atlas()`, `atlas_views()`, `stac_build()`'s hrefs, the store indexes and every
+  reader of the published atlas follow it. `atlas_bucket()` still names `s3://oceanmetrics.io-public` for the
+  S3-API callers until S3 is retired. Set `MSENS_STORE_BASE=https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public`
+  to read the S3 origin.
+
+# msens 0.69.0
+
+* One storage setting (R2 migration, step 2): `atlas_bases()$store` now reads `MSENS_STORE_BASE`, new
+  `atlas_bucket()` (`MSENS_STORE_BUCKET` / `options(msens.atlas_bucket)`) names the `s3://` bucket for the
+  S3-API callers, `store_http()` maps an `s3://` atlas path to its HTTPS URL on the store, and
+  `atlas_base_url()`, `attach_atlas()`, `atlas_views()`, `cog_store_index()`, `native_store_index()` and
+  `s3_list_all()` all derive from them (defaults unchanged: the S3 origin, until the cutover flips them).
+* `storage_list(prefix)`: a credential-free listing of the store through the storage host's JSON folder
+  listings (paged by `cursor`, recursive), with the `aws s3 ls` fallback while the store is the S3 origin;
+  the two store-index functions use it.
+
 # msens 0.68.5
 
 * Documentation only: the sponsoring agency is the Marine Minerals Administration (MMA), formerly the

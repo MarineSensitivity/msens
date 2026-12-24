@@ -4,12 +4,27 @@
 \alias{stac_dataset_collection}
 \title{Dataset Collection node}
 \usage{
-stac_dataset_collection(ds, cfg, item_files = character())
+stac_dataset_collection(
+  ds,
+  cfg,
+  item_files = character(),
+  check = TRUE,
+  sdm_version = c("1.1.0", "1.0.0"),
+  areas = NULL,
+  reviews = NULL,
+  unlisted = stac_unlisted()
+)
 }
 \arguments{
 \item{ds}{one-row data.frame from the \code{dataset} table}
 
 \item{cfg}{config from \code{\link[=stac_cfg]{stac_cfg()}}}
+
+\item{item_files}{file names of the Collection's Items, linked as \verb{./<file>}}
+
+\item{check, sdm_version, areas, reviews}{passed to \code{\link[=stac_sdm_props]{stac_sdm_props()}}}
+
+\item{unlisted}{datasets a release uses but does not offer (\code{\link[=stac_unlisted]{stac_unlisted()}}): no CC-BY licence}
 }
 \value{
 STAC Collection as a list
